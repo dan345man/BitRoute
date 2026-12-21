@@ -1,0 +1,213 @@
+import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
+import type { SqlQueryResult, TableSnapshot } from '../types/simulation';
+
+const INITIAL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  handle TEXT NOT NULL,
+  plan TEXT NOT NULL DEFAULT 'free',
+  region TEXT NOT NULL DEFAULT 'us-east',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_handle TEXT NOT NULL,
+  item TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'paid',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  topic TEXT NOT NULL,
+  source TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  processed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT INTO users (handle, plan, region) VALUES
+  ('ada_dev', 'pro', 'us-east'),
+  ('linus_edge', 'team', 'eu-west'),
+  ('grace_sql', 'pro', 'ap-south'),
+  ('alan_fn', 'free', 'us-west');
+
+INSERT INTO orders (user_handle, item, amount_cents, status) VALUES
+  ('ada_dev', 'Edge Worker Pack', 2900, 'paid'),
+  ('linus_edge', 'SQLite WAL Turbo', 4900, 'paid'),
+  ('grace_sql', 'Global Read Replica', 1900, 'shipped');
+
+INSERT INTO events (topic, source, payload) VALUES
+  ('deploy.warm', 'fn-alpha', '{"cold_ms":0,"region":"us-east"}'),
+  ('wal.checkpoint', 'sqlite-primary', '{"frames":4,"mode":"WAL"}');
+`;
+
+export type DbTarget = 'primary' | 'replica';
+
+export class SqliteWasmEngine {
+  private SQL: SqlJsStatic | null = null;
+  private primaryDb: Database | null = null;
+  private replicaDb: Database | null = null;
+  private ready = false;
+  private initPromise: Promise<void> | null = null;
+  private version = 0;
+
+  async init(): Promise<void> {
+    if (this.ready) return;
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = (async () => {
+      this.SQL = await initSqlJs({
+        locateFile: () => '/sql-wasm.wasm',
+      });
+      this.resetDatabases();
+      this.ready = true;
+    })();
+
+    return this.initPromise;
+  }
+
+  isReady(): boolean {
+    return this.ready;
+  }
+
+  getVersion(): number {
+    return this.version;
+  }
+
+  resetDatabases(): void {
+    if (!this.SQL) return;
+    if (this.primaryDb) this.primaryDb.close();
+    if (this.replicaDb) this.replicaDb.close();
+
+    this.primaryDb = new this.SQL.Database();
+    this.replicaDb = new this.SQL.Database();
+
+    this.primaryDb.run(INITIAL_SCHEMA);
+    this.replicaDb.run(INITIAL_SCHEMA);
+    this.version++;
+  }
+
+  private getDb(target: DbTarget): Database | null {
+    return target === 'primary' ? this.primaryDb : this.replicaDb;
+  }
+
+  execute(target: DbTarget, sql: string): SqlQueryResult {
+    const start = performance.now();
+    const db = this.getDb(target);
+    if (!db) {
+      return {
+        columns: [],
+        rows: [],
+        durationMs: 0,
+        rowCount: 0,
+        error: 'SQLite WASM is still initializing...',
+      };
+    }
+
+    try {
+      const results = db.exec(sql);
+      const durationMs = Math.max(0.1, Number((performance.now() - start).toFixed(2)));
+      const trimmed = sql.trim().toUpperCase();
+      if (
+        trimmed.startsWith('INSERT') ||
+        trimmed.startsWith('UPDATE') ||
+        trimmed.startsWith('DELETE') ||
+        trimmed.startsWith('CREATE') ||
+        trimmed.startsWith('DROP') ||
+        trimmed.startsWith('ALTER')
+      ) {
+        this.version++;
+      }
+
+      if (results.length === 0) {
+        return {
+          columns: ['status'],
+          rows: [[`OK (${db.getRowsModified()} row(s) modified)`]],
+          durationMs,
+          rowCount: db.getRowsModified(),
+        };
+      }
+
+      const first = results[results.length - 1];
+      return {
+        columns: first.columns,
+        rows: first.values,
+        durationMs,
+        rowCount: first.values.length,
+      };
+    } catch (err) {
+      return {
+        columns: [],
+        rows: [],
+        durationMs: Number((performance.now() - start).toFixed(2)),
+        rowCount: 0,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  getTableSnapshots(target: DbTarget): TableSnapshot[] {
+    const db = this.getDb(target);
+    if (!db) return [];
+
+    const tablesRes = db.exec(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+    );
+    if (tablesRes.length === 0) return [];
+
+    const snapshots: TableSnapshot[] = [];
+    for (const row of tablesRes[0].values) {
+      const name = String(row[0]);
+      try {
+        const countRes = db.exec(`SELECT COUNT(*) FROM "${name}";`);
+        const count = Number(countRes[0]?.values[0]?.[0] ?? 0);
+        const dataRes = db.exec(`SELECT * FROM "${name}" ORDER BY id DESC LIMIT 12;`);
+        if (dataRes.length > 0) {
+          snapshots.push({
+            name,
+            columns: dataRes[0].columns,
+            rows: dataRes[0].values.map((r) =>
+              r.map((cell) => (cell instanceof Uint8Array ? `[BLOB ${cell.length}B]` : cell))
+            ),
+            count,
+          });
+        } else {
+          const pragmaRes = db.exec(`PRAGMA table_info("${name}");`);
+          const cols = pragmaRes[0]?.values.map((r) => String(r[1])) ?? [];
+          snapshots.push({ name, columns: cols, rows: [], count });
+        }
+      } catch {
+        // Ignore tables without `id` column by falling back to rowid
+        const dataRes = db.exec(`SELECT * FROM "${name}" LIMIT 12;`);
+        snapshots.push({
+          name,
+          columns: dataRes[0]?.columns ?? [],
+          rows: (dataRes[0]?.values ?? []).map((r) =>
+            r.map((cell) => (cell instanceof Uint8Array ? `[BLOB ${cell.length}B]` : cell))
+          ),
+          count: dataRes[0]?.values.length ?? 0,
+        });
+      }
+    }
+    return snapshots;
+  }
+
+  getRowCounts(target: DbTarget): Record<string, number> {
+    const db = this.getDb(target);
+    if (!db) return { users: 0, orders: 0, events: 0 };
+    const counts: Record<string, number> = {};
+    for (const table of ['users', 'orders', 'events']) {
+      try {
+        const res = db.exec(`SELECT COUNT(*) FROM ${table};`);
+        counts[table] = Number(res[0]?.values[0]?.[0] ?? 0);
+      } catch {
+        counts[table] = 0;
+      }
+    }
+    return counts;
+  }
+}
+
+export const sqliteEngine = new SqliteWasmEngine();
