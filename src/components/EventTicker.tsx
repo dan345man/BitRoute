@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { SimulationSnapshot, TraceEvent } from '../types/simulation';
-import { ChevronDown, ChevronUp, Terminal } from 'lucide-react';
+import { ChevronDown, ChevronUp, Terminal, Gauge } from 'lucide-react';
 
 interface EventTickerProps {
   snapshot: SimulationSnapshot;
@@ -27,14 +27,26 @@ export const EventTicker: React.FC<EventTickerProps> = ({ snapshot, onSelectNode
   return (
     <section className={`ticker-panel ${expanded ? 'ticker-open' : 'ticker-collapsed'}`}>
       <div className="ticker-header">
-        <div className="flex items-center gap-2">
-          <Terminal size={13} />
-          <span className="pixel-heading text-[11px]">LIVE BACKEND TRACE LOG</span>
-          <span className="text-[11px] opacity-70">
-            · OK: <b className="text-emerald-600">{snapshot.stats.okResponses}</b> · 429:{' '}
-            <b className="text-red-600">{snapshot.stats.rateLimited}</b> · Cold Starts:{' '}
-            <b className="text-amber-600">{snapshot.stats.coldStarts}</b> · WAL Syncs:{' '}
-            <b className="text-sky-600">{snapshot.stats.walFramesSynced}</b>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Terminal size={13} />
+            <span className="pixel-heading text-[10.5px]">TRACE LOG</span>
+          </div>
+
+          {/* Live Tail Latency p50 / p95 / p99 HUD */}
+          <span className="latency-hud" title="Real end-to-end return-path latency percentiles">
+            <Gauge size={11} />
+            <span>
+              p50: <b>{snapshot.latency.p50}ms</b> · p95: <b className="text-amber-300">{snapshot.latency.p95}ms</b> ·
+              p99: <b className="text-red-400">{snapshot.latency.p99}ms</b>
+            </span>
+          </span>
+
+          <span className="text-[10.5px] opacity-80">
+            OK: <b className="text-emerald-400">{snapshot.stats.okResponses}</b> · 429:{' '}
+            <b className="text-red-400">{snapshot.stats.rateLimited}</b> · 401:{' '}
+            <b className="text-amber-300">{snapshot.stats.authDenied}</b> · WAL:{' '}
+            <b className="text-sky-300">{snapshot.stats.walFramesSynced}</b>
           </span>
         </div>
 

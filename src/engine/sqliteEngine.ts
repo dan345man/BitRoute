@@ -43,12 +43,13 @@ INSERT INTO events (topic, source, payload) VALUES
   ('wal.checkpoint', 'sqlite-primary', '{"frames":4,"mode":"WAL"}');
 `;
 
-export type DbTarget = 'primary' | 'replica';
-
+/**
+ * Per-node isolated in-browser SQLite WASM manager!
+ * Every SQLite Primary & Edge Replica sprite gets its own independent real sql.js DB instance.
+ */
 export class SqliteWasmEngine {
   private SQL: SqlJsStatic | null = null;
-  private primaryDb: Database | null = null;
-  private replicaDb: Database | null = null;
+  private dbs: Map<string, Database> = new Map();
   private ready = false;
   private initPromise: Promise<void> | null = null;
   private version = 0;
@@ -61,7 +62,8 @@ export class SqliteWasmEngine {
       this.SQL = await initSqlJs({
         locateFile: () => '/sql-wasm.wasm',
       });
-      this.resetDatabases();
+      this.ensureDb('sqlite-primary');
+      this.ensureDb('sqlite-replica');
       this.ready = true;
     })();
 
@@ -76,26 +78,40 @@ export class SqliteWasmEngine {
     return this.version;
   }
 
-  resetDatabases(): void {
+  ensureDb(nodeId: string): Database | null {
+    if (!this.SQL) return null;
+    const existing = this.dbs.get(nodeId);
+    if (existing) return existing;
+    const db = new this.SQL.Database();
+    db.run(INITIAL_SCHEMA);
+    this.dbs.set(nodeId, db);
+    this.version++;
+    return db;
+  }
+
+  removeDb(nodeId: string): void {
+    const db = this.dbs.get(nodeId);
+    if (db) {
+      db.close();
+      this.dbs.delete(nodeId);
+    }
+  }
+
+  resetDatabases(nodeIds: string[] = ['sqlite-primary', 'sqlite-replica']): void {
     if (!this.SQL) return;
-    if (this.primaryDb) this.primaryDb.close();
-    if (this.replicaDb) this.replicaDb.close();
-
-    this.primaryDb = new this.SQL.Database();
-    this.replicaDb = new this.SQL.Database();
-
-    this.primaryDb.run(INITIAL_SCHEMA);
-    this.replicaDb.run(INITIAL_SCHEMA);
+    for (const db of this.dbs.values()) {
+      db.close();
+    }
+    this.dbs.clear();
+    for (const id of nodeIds) {
+      this.ensureDb(id);
+    }
     this.version++;
   }
 
-  private getDb(target: DbTarget): Database | null {
-    return target === 'primary' ? this.primaryDb : this.replicaDb;
-  }
-
-  execute(target: DbTarget, sql: string): SqlQueryResult {
+  execute(nodeId: string, sql: string): SqlQueryResult {
     const start = performance.now();
-    const db = this.getDb(target);
+    const db = this.ensureDb(nodeId);
     if (!db) {
       return {
         columns: [],
@@ -148,8 +164,8 @@ export class SqliteWasmEngine {
     }
   }
 
-  getTableSnapshots(target: DbTarget): TableSnapshot[] {
-    const db = this.getDb(target);
+  getTableSnapshots(nodeId: string): TableSnapshot[] {
+    const db = this.ensureDb(nodeId);
     if (!db) return [];
 
     const tablesRes = db.exec(
@@ -179,7 +195,6 @@ export class SqliteWasmEngine {
           snapshots.push({ name, columns: cols, rows: [], count });
         }
       } catch {
-        // Ignore tables without `id` column by falling back to rowid
         const dataRes = db.exec(`SELECT * FROM "${name}" LIMIT 12;`);
         snapshots.push({
           name,
@@ -194,8 +209,8 @@ export class SqliteWasmEngine {
     return snapshots;
   }
 
-  getRowCounts(target: DbTarget): Record<string, number> {
-    const db = this.getDb(target);
+  getRowCounts(nodeId: string): Record<string, number> {
+    const db = this.ensureDb(nodeId);
     if (!db) return { users: 0, orders: 0, events: 0 };
     const counts: Record<string, number> = {};
     for (const table of ['users', 'orders', 'events']) {

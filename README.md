@@ -1,66 +1,42 @@
-# Simulate Backend (LSSLSI — Backend Builder & Live Serverless SQLite Simulator)
+# Simulate Backend (LSSLSI v3 — Interactive Backend Builder Game)
 
-An interactive 2D retro pixel-art **backend builder sandbox & simulator** that lets you build, wire, break, and understand real backend pipelines—no coding required—powered by **two real SQLite databases running live in your browser (WebAssembly)** and an **Express.js** backend.
-
----
-
-## Two Ways to Play
-
-1. **v1 Scenarios (Editable Full-Stack Lab)** — Explore 5 guided backend scenarios (*Open Sandbox*, *Cold Start Storm*, *SQLite WAL & Edge Partition*, *Rate Limit & Cache Shield*, *Async Queue & Poison Pill*) with full freedom to **add new parts, cut wires, or rewire them live**.
-2. **v2 Blank Builder (Free-Build Sandbox)** — Start from a blank field, drag any of the **15 core backend building blocks** from the left **Backend Parts Toolbox**, connect **OUT → IN** ports manually, fire real traffic, monitor your **Est. Cloud Bill ($/mo)**, and see realistic crashes & fixes whenever incompatible parts are chained together!
+An interactive 2D retro pixel-art **backend builder game & live simulator** where you design, wire, stress-test, and debug real backend pipelines—no coding required—powered by **isolated per-node SQLite WebAssembly (`sql.js`) databases**, **Express.js**, and **procedural 8-bit Web Audio SFX**.
 
 ---
 
-## All 15 Drag-and-Drop Backend Parts
+## Three Modes
 
-| Category | Parts | Key Tunable Knobs |
-| --- | --- | --- |
-| **Traffic & Triggers** | **Client Traffic**, **Cron Scheduler** | Auto RPS, Read/Write split, Unauthenticated attack %, Cron interval |
-| **Edge & Security** | **API Gateway**, **Auth / JWT Verifier**, **Edge Cache** | Token bucket limit & refill rate, Strict JWT toggle (`401`), TTL & write invalidation |
-| **Routing & Resilience** | **Method / Path Router**, **Load Balancer**, **Circuit Breaker** | Smart Split vs Fan-Out, Round-Robin vs Least-Busy, Failure threshold & cooldown |
-| **Compute** | **Serverless Worker**, **Always-On Server** | Cold Start ms & idle sleep (`$0` idle) vs Fixed `$28–$112/mo` 0ms boot & OOM CPU cap |
-| **Async & Messaging** | **Message Queue**, **Dead-Letter Queue (DLQ)** | Max buffer capacity, Drain speed, Poison Pill injection, Fix & Replay |
-| **Databases & Storage** | **SQLite Primary** *(WASM)*, **SQLite Edge Replica** *(WASM)*, **Object / Blob Store** | `WAL` vs `Rollback`, `PRAGMA wal_checkpoint`, Network Partition toggle, real SQL Console |
-
----
-
-## Real-World Crash & Bad-Wiring Physics
-
-You can wire **anything to anything**—and the simulator runs realistic failure diagnostics when a pipeline breaks:
-- **POST Write → SQLite Read Replica**: Triggers **`SQLITE_READONLY` Crash** (`500 READONLY`).
-- **Client → SQLite Primary directly**: Flags **`DIRECT_DB_EXPOSURE`** Security Breach + write-lock contention.
-- **Unauthenticated POST without Auth/JWT**: Flags **`UNAUTHORIZED_ACCESS`** Security Breach.
-- **Circular wiring** (`A → B → A`): Triggers **`508 LOOP_DETECTED`** storm protection.
-- **Sync GET Read → Message Queue**: Triggers **`PROTOCOL_MISMATCH`** (`504 NO SYNC`).
-- **Message Queue with no downstream consumer**: Hits 100% buffer → **`QUEUE_OVERFLOW`** crash (`503 Q FULL`).
-- **Always-On Server overloaded**: Hits 100% CPU → **`SERVER_OOM`** crash + 4.2s reboot.
-- **Read Replica with no WAL Sync wire**: Flags **`UNSYNCED_REPLICA`** permanent stale data warning.
-- **File Upload → SQLite** or **SQL → Blob Storage**: Flags **`PROTOCOL_MISMATCH`**.
-
-Clicking the red **Backend Problems** badge opens plain-English root-cause diagnosis & fix instructions for every crash.
+1. **v1 Lab (Editable Scenarios)** — Explore 5 classic backend scenarios (*Open Sandbox*, *Cold Start Storm*, *SQLite WAL & Edge Partition*, *Rate Limit & Cache Shield*, *Async Queue & Poison Pill*) with full freedom to add parts, cut wires, or rewire them live.
+2. **v2 Blank Builder (Free-Build Sandbox)** — Start from an open pannable & zoomable canvas, drag any of **15 core backend parts** from the Toolbox, connect **explicit typed ports** (`GET`, `POST`, `JOB`, `BLOB`, `MISS`, `WAL`, `DLQ`, `OUT → IN`), and watch realistic crashes & fixes whenever pipelines misbehave.
+3. **v3 Challenges (6 Playable Missions with SLA & Budget Grading)** — Build architectures from scratch to survive timed traffic waves and earn **1–3 Stars**:
+   - **Lvl 1: Hello Backend** — Wire Client → Compute → SQLite Primary with 0 direct DB exposure.
+   - **Lvl 2: Cache & Rate Shield** — Survive a read-heavy spike using Edge Cache under budget.
+   - **Lvl 3: Split Reads & WAL Sync** — Route reads to Edge Replica, writes to Primary, and sync WAL frames with 0 `SQLITE_READONLY` crashes.
+   - **Lvl 4: Lock Down Auth (401)** — Block 40% unauthenticated attacker traffic with 0 security breaches.
+   - **Lvl 5: Tame Poison Pills** — Decouple jobs with a Message Queue and quarantine poison pills into a wired DLQ.
+   - **Lvl 6: Production Chaos** — Survive mixed reads, writes, file uploads, poison pills, and auth attacks under budget!
 
 ---
 
-## Live Cloud Cost Meter
+## v3 Engineering Realism & Game Upgrades
 
-Click the **$XX.XX/mo** pill in the top bar to see a live breakdown of **Fixed Monthly Base** vs **Live Usage Cost**—letting you compare `$0`-idle Serverless workers against `$28–$112/mo` Always-On Servers, Edge Caches, Load Balancers, and Replicas.
+- **True Return-Path Call Stack**: Responses walk hop-by-hop back up the exact pipeline (`SQLite → Compute → LB → Breaker → Cache → Gateway → Client`)—so **Circuit Breakers** trip on real downstream 5xx failures and **Edge Caches** only populate on paths they actually sit on.
+- **Real SQLite Locking (`WAL` vs `DELETE` + `PRAGMA busy_timeout`)**: In `DELETE` (Rollback) mode, writes block both writes AND concurrent reads; setting `busy_timeout = 0ms` triggers immediate `500 SQLITE_BUSY` failures while `>0ms` queues waiting queries and adds real tail latency.
+- **Per-Node Isolated SQLite WASM Databases**: Every `SQLite Primary` and `SQLite Edge Replica` placed on the canvas runs its own independent in-browser `sql.js` database instance with its own live Table Viewer & SQL Console.
+- **Explicit Typed Output Ports & Curved Bézier Circuit Traces**: `GET / POST / JOB / BLOB` on Method Router, `MISS` on Edge Cache, `WAL` on SQLite Primary, `OUT / DLQ` on Message Queue.
+- **Builder Ergonomics**: Pan & Zoom canvas (`Fit`, scroll wheel, background drag), `24px` Snap-to-Grid, **Undo / Redo (`Ctrl+Z` / `Ctrl+Y`)**, **`Delete` key** to remove selected nodes/wires, **`Space`** to pause/play, **Zen Mode**, and **Full Blueprint Save / Load** (persists all custom v2/v3 nodes, wires, and settings via Express `/api/layouts` + `localStorage`).
+- **Live Telemetry & Game Juice**: Real **p50 / p95 / p99 tail latency HUD**, live **Est. Cloud Bill ($/mo)** breakdown popover, floating pixel popups (`6ms HIT!`, `201 WRITTEN`, `OOM CRASH!`, `401 BLOCKED!`), and toggleable procedural 8-bit Web Audio SFX.
 
 ---
 
-## Running Locally
+## Running Locally & Deploying to Northflank
 
 ```bash
 npm install
-npm run dev      # Vite frontend (:5173) + Express API (:3001)
-# or production single-server build:
+npm run dev      # Vite (:5173) + Express API (:3001)
+# Production build:
 npm run build
 npm start        # Express serves dist/ + /api/* on :3001
 ```
 
-## Deploying to Northflank
-
-Pre-configured with a multi-stage `Dockerfile`, `0.0.0.0` binding, `PORT` env support, graceful `SIGTERM` shutdown, and `/api/health`:
-1. **Create New → Service → Combined Service** from `dan345man/Simulate-Backend` (`main`).
-2. **Build Options**: **Dockerfile** (`/Dockerfile`).
-3. **Ports**: Expose port **`3001`** (`HTTP`, public).
-4. **Health Check** *(optional)*: HTTP **`/api/health`** on port **`3001`**.
+Pre-configured for **Northflank** via multi-stage `Dockerfile`, `0.0.0.0` binding, `PORT` env support, `application/wasm` headers, graceful `SIGTERM`, and `/api/health`.

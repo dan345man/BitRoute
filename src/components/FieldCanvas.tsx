@@ -1,8 +1,20 @@
-import React, { useRef, useState } from 'react';
-import type { AppMode, IncidentRecord, NodeKind, PacketKind, SimLink, SimPacket, SpriteNode } from '../types/simulation';
+import React, { useEffect, useRef, useState } from 'react';
+import type {
+  AppMode,
+  ChallengeRuntimeState,
+  FloatingPopup,
+  IncidentRecord,
+  NodeKind,
+  PacketKind,
+  PortName,
+  SimLink,
+  SimPacket,
+  SpriteNode,
+} from '../types/simulation';
 import { PixelComputerSprite } from '../sprites/pixelSprites';
 import { sqliteEngine } from '../engine/sqliteEngine';
 import { describeLink, SCENARIO_GUIDES, SPRITE_GUIDES } from '../data/explanations';
+import { ChallengeHud } from './ChallengeHud';
 import {
   Grid,
   Moon,
@@ -16,6 +28,10 @@ import {
   Trash2,
   AlertOctagon,
   Eraser,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Magnet,
 } from 'lucide-react';
 
 interface FieldCanvasProps {
@@ -23,23 +39,83 @@ interface FieldCanvasProps {
   nodes: SpriteNode[];
   links: SimLink[];
   packets: SimPacket[];
+  popups: FloatingPopup[];
   incidents: IncidentRecord[];
+  challengeState: ChallengeRuntimeState | null;
+  completedChallenges: Record<string, number>;
   selectedNodeId: string | null;
+  selectedLinkId: string | null;
   activeScenario: string;
-  simTimeMs: number;
-  onSelectNode: (nodeId: string) => void;
-  onMoveNode: (nodeId: string, x: number, y: number) => void;
+  onSelectNode: (nodeId: string | null) => void;
+  onSelectLink: (linkId: string | null) => void;
+  onMoveNode: (nodeId: string, x: number, y: number, snapGrid: boolean) => void;
+  onNodeMoveStart: () => void;
   onDropNewNode: (kind: NodeKind, x: number, y: number) => void;
   onRemoveNode: (nodeId: string) => void;
-  onAddLink: (fromId: string, toId: string) => void;
+  onAddLink: (fromId: string, toId: string, fromPort: PortName) => void;
   onRemoveLink: (linkId: string) => void;
   onClearCanvas: () => void;
   onClearIncidents: () => void;
   onQuickFire: (type: 'read' | 'write' | 'async' | 'blob') => void;
+  onSelectChallenge: (id: string) => void;
+  onStartChallengeWave: () => void;
+  onStopChallengeWave: () => void;
 }
 
-const LOGICAL_W = 1200;
-const LOGICAL_H = 700;
+interface PortSpec {
+  name: PortName;
+  label: string;
+  color: string;
+  yOffsetPct: number; // 0..100 vertical % along right edge
+  yOffsetPx: number; // pixel offset from node center y
+}
+
+function getOutputPorts(kind: NodeKind): PortSpec[] {
+  if (kind === 'router') {
+    return [
+      { name: 'get', label: 'GET', color: '#0284c7', yOffsetPct: 22, yOffsetPx: -30 },
+      { name: 'post', label: 'POST', color: '#d97706', yOffsetPct: 44, yOffsetPx: -8 },
+      { name: 'job', label: 'JOB', color: '#7c3aed', yOffsetPct: 66, yOffsetPx: 14 },
+      { name: 'blob', label: 'BLOB', color: '#65a30d', yOffsetPct: 86, yOffsetPx: 34 },
+    ];
+  }
+  if (kind === 'cache') {
+    return [{ name: 'miss', label: 'MISS', color: '#7c3aed', yOffsetPct: 50, yOffsetPx: 0 }];
+  }
+  if (kind === 'queue') {
+    return [
+      { name: 'out', label: 'OUT', color: '#22c55e', yOffsetPct: 36, yOffsetPx: -16 },
+      { name: 'dlq', label: 'DLQ', color: '#e11d48', yOffsetPct: 72, yOffsetPx: 22 },
+    ];
+  }
+  if (kind === 'sqlite_primary') {
+    return [{ name: 'wal', label: 'WAL', color: '#eab308', yOffsetPct: 50, yOffsetPx: 0 }];
+  }
+  return [{ name: 'out', label: '', color: '#22c55e', yOffsetPct: 50, yOffsetPx: 0 }];
+}
+
+function getPortOffsetY(node: SpriteNode, portName?: PortName): number {
+  const ports = getOutputPorts(node.kind);
+  const found = ports.find((p) => p.name === portName);
+  return found ? found.yOffsetPx : 0;
+}
+
+function cubicBezierPoint(
+  t: number,
+  x0: number,
+  y0: number,
+  cx1: number,
+  cy1: number,
+  cx2: number,
+  cy2: number,
+  x3: number,
+  y3: number
+): { x: number; y: number } {
+  const mt = 1 - t;
+  const x = mt * mt * mt * x0 + 3 * mt * mt * t * cx1 + 3 * mt * t * t * cx2 + t * t * t * x3;
+  const y = mt * mt * mt * y0 + 3 * mt * mt * t * cy1 + 3 * mt * t * t * cy2 + t * t * t * y3;
+  return { x, y };
+}
 
 const PACKET_COLORS: Record<PacketKind, { bg: string; border: string; text: string }> = {
   http_read: { bg: '#0284c7', border: '#0c4a6e', text: '#ffffff' },
@@ -67,7 +143,7 @@ const LINK_COLORS: Record<SimLink['kind'], string> = {
   sql_write: '#ea580c',
   sql_read: '#14b8a6',
   wal: '#eab308',
-  custom: '#3b82f6',
+  custom: '#65a30d',
 };
 
 function getNodeStatusBadge(node: SpriteNode): { text: string; tone: string } {
@@ -113,9 +189,7 @@ function getNodeStatusBadge(node: SpriteNode): { text: string; tone: string } {
     if (node.breaker.state === 'open') {
       return { text: `OPEN (${Math.ceil(node.breaker.cooldownRemainingMs / 1000)}s)`, tone: 'bg-red-600 text-white animate-pulse' };
     }
-    if (node.breaker.state === 'half_open') {
-      return { text: 'HALF-OPEN', tone: 'bg-amber-500 text-slate-950' };
-    }
+    if (node.breaker.state === 'half_open') return { text: 'HALF-OPEN', tone: 'bg-amber-500 text-slate-950' };
     return { text: `CLOSED · ERR:${node.breaker.recentFailures}`, tone: 'bg-emerald-600 text-white' };
   }
   if (node.serverless) {
@@ -123,9 +197,8 @@ function getNodeStatusBadge(node: SpriteNode): { text: string; tone: string } {
     if (fn.state === 'sleeping') return { text: 'SLEEP ($0)', tone: 'bg-indigo-900 text-indigo-200' };
     if (fn.state === 'cold_start')
       return { text: `BOOT ${Math.ceil(fn.bootRemainingMs)}ms`, tone: 'bg-amber-500 text-slate-950 animate-pulse' };
-    if (fn.state === 'busy') return { text: `EXEC (${fn.activeRequests})`, tone: 'bg-sky-500 text-white' };
-    const sec = Math.max(0, fn.idleRemainingMs / 1000).toFixed(1);
-    return { text: `WARM · ${sec}s`, tone: 'bg-emerald-600 text-white' };
+    if (fn.state === 'busy') return { text: `EXEC ${fn.activeRequests}/${fn.maxConcurrency}`, tone: 'bg-sky-500 text-white' };
+    return { text: `WARM · ${Math.max(0, fn.idleRemainingMs / 1000).toFixed(1)}s`, tone: 'bg-emerald-600 text-white' };
   }
   if (node.server) {
     if (node.server.crashedMs > 0) {
@@ -147,16 +220,17 @@ function getNodeStatusBadge(node: SpriteNode): { text: string; tone: string } {
     return { text: `POISON: ${cnt}`, tone: cnt > 0 ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-700 text-slate-100' };
   }
   if (node.sqlitePrimary) {
-    const counts = sqliteEngine.getRowCounts('primary');
+    const counts = sqliteEngine.getRowCounts(node.id);
     const totalRows = (counts.users ?? 0) + (counts.orders ?? 0) + (counts.events ?? 0);
     if (node.sqlitePrimary.writeLockMs > 0) {
-      return { text: `LOCKED · ${totalRows}r`, tone: 'bg-amber-500 text-slate-950' };
+      const wait = node.sqlitePrimary.waitingLockCount;
+      return { text: wait > 0 ? `LOCK (${wait} WAIT)` : `LOCKED · ${totalRows}r`, tone: 'bg-amber-500 text-slate-950' };
     }
     const pendingWal = node.sqlitePrimary.walFrames.filter((f) => !f.checkpointed).length;
     return { text: `${node.sqlitePrimary.journalMode} · W:${pendingWal} · ${totalRows}r`, tone: 'bg-sky-700 text-white' };
   }
   if (node.sqliteReplica) {
-    const counts = sqliteEngine.getRowCounts('replica');
+    const counts = sqliteEngine.getRowCounts(node.id);
     const totalRows = (counts.users ?? 0) + (counts.orders ?? 0) + (counts.events ?? 0);
     if (node.sqliteReplica.partitioned) {
       return { text: `PART (-${node.sqliteReplica.pendingFrames.length} WAL)`, tone: 'bg-red-600 text-white animate-pulse' };
@@ -176,12 +250,17 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   nodes,
   links,
   packets,
+  popups,
   incidents,
+  challengeState,
+  completedChallenges,
   selectedNodeId,
+  selectedLinkId,
   activeScenario,
-  simTimeMs,
   onSelectNode,
+  onSelectLink,
   onMoveNode,
+  onNodeMoveStart,
   onDropNewNode,
   onRemoveNode,
   onAddLink,
@@ -189,26 +268,45 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   onClearCanvas,
   onClearIncidents,
   onQuickFire,
+  onSelectChallenge,
+  onStartChallengeWave,
+  onStopChallengeWave,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState({ panX: 0, panY: 0, zoom: 0.85 });
+  const [panning, setPanning] = useState<{ startX: number; startY: number; origPanX: number; origPanY: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
-  const [wiringFromId, setWiringFromId] = useState<string | null>(null);
-  const [cursorLogical, setCursorLogical] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [wiringFrom, setWiringFrom] = useState<{ nodeId: string; port: PortName } | null>(null);
+  const [cursorWorld, setCursorWorld] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [darkField, setDarkField] = useState<boolean>(false);
   const [showWires, setShowWires] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(true);
+  const [snapGrid, setSnapGrid] = useState<boolean>(true);
   const [showScenarioGuide, setShowScenarioGuide] = useState<boolean>(true);
   const [showIncidentsDrawer, setShowIncidentsDrawer] = useState<boolean>(false);
   const [hoveredLinkId, setHoveredLinkId] = useState<string | null>(null);
-  const [pinnedLinkId, setPinnedLinkId] = useState<string | null>(null);
 
-  void simTimeMs;
+  const fitView = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const fitZoom = Math.min(1.02, Math.max(0.58, Math.min((rect.width - 40) / 1160, (rect.height - 80) / 640)));
+    const panX = Math.round((rect.width - 1150 * fitZoom) / 2);
+    const panY = Math.round((rect.height - 650 * fitZoom) / 2);
+    setView({ panX, panY, zoom: Number(fitZoom.toFixed(2)) });
+  };
+
+  useEffect(() => {
+    fitView();
+    window.addEventListener('resize', fitView);
+    return () => window.removeEventListener('resize', fitView);
+  }, []);
 
   const nodeMap = new Map<string, SpriteNode>();
   for (const n of nodes) nodeMap.set(n.id, n);
 
-  const activeLinkId = pinnedLinkId ?? hoveredLinkId;
+  const activeLinkId = selectedLinkId ?? hoveredLinkId;
   const activeLink = activeLinkId ? links.find((l) => l.id === activeLinkId) ?? null : null;
   const activeLinkGuide = activeLink
     ? describeLink(
@@ -219,56 +317,95 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     : null;
 
   const scenarioGuide = SCENARIO_GUIDES[activeScenario] ?? SCENARIO_GUIDES.sandbox;
-  const wiringFromNode = wiringFromId ? nodeMap.get(wiringFromId) ?? null : null;
+  const wiringFromNode = wiringFrom ? nodeMap.get(wiringFrom.nodeId) ?? null : null;
   const crashCount = incidents.reduce((sum, i) => sum + i.count, 0);
 
-  const clientToLogical = (clientX: number, clientY: number) => {
-    const el = containerRef.current;
+  const clientToWorld = (clientX: number, clientY: number) => {
+    const el = stageRef.current;
     if (!el) return { x: 0, y: 0 };
     const rect = el.getBoundingClientRect();
     return {
-      x: ((clientX - rect.left) / rect.width) * LOGICAL_W,
-      y: ((clientY - rect.top) / rect.height) * LOGICAL_H,
+      x: (clientX - rect.left - view.panX) / view.zoom,
+      y: (clientY - rect.top - view.panY) / view.zoom,
     };
   };
 
-  const handleNodePointerDown = (e: React.PointerEvent, node: SpriteNode) => {
-    e.stopPropagation();
-    // If currently wiring from another node, clicking this node finishes the wire!
-    if (wiringFromId && wiringFromId !== node.id) {
-      onAddLink(wiringFromId, node.id);
-      setWiringFromId(null);
-      return;
-    }
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    onSelectNode(node.id);
-    const pt = clientToLogical(e.clientX, e.clientY);
-    setDraggingId(node.id);
-    setDragOffset({ dx: pt.x - node.x, dy: pt.y - node.y });
+  const handleStagePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    setPanning({
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: view.panX,
+      origPanY: view.panY,
+    });
   };
 
   const handleStagePointerMove = (e: React.PointerEvent) => {
-    const pt = clientToLogical(e.clientX, e.clientY);
-    if (wiringFromId) setCursorLogical(pt);
-    if (draggingId) onMoveNode(draggingId, pt.x - dragOffset.dx, pt.y - dragOffset.dy);
+    const pt = clientToWorld(e.clientX, e.clientY);
+    if (wiringFrom) setCursorWorld(pt);
+    if (draggingId) {
+      onMoveNode(draggingId, pt.x - dragOffset.dx, pt.y - dragOffset.dy, snapGrid);
+    } else if (panning) {
+      setView((v) => ({
+        ...v,
+        panX: panning.origPanX + (e.clientX - panning.startX),
+        panY: panning.origPanY + (e.clientY - panning.startY),
+      }));
+    }
   };
 
   const handleStagePointerUp = () => {
     setDraggingId(null);
+    setPanning(null);
   };
 
-  const handleStartWire = (e: React.PointerEvent, nodeId: string) => {
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.09 : 0.91;
+    setView((v) => {
+      const nextZoom = Math.min(1.6, Math.max(0.5, Number((v.zoom * factor).toFixed(3))));
+      const ratio = nextZoom / v.zoom;
+      return {
+        zoom: nextZoom,
+        panX: mx - (mx - v.panX) * ratio,
+        panY: my - (my - v.panY) * ratio,
+      };
+    });
+  };
+
+  const handleNodePointerDown = (e: React.PointerEvent, node: SpriteNode) => {
     e.stopPropagation();
-    const pt = clientToLogical(e.clientX, e.clientY);
-    setCursorLogical(pt);
-    setWiringFromId((prev) => (prev === nodeId ? null : nodeId));
+    if (wiringFrom && wiringFrom.nodeId !== node.id) {
+      onAddLink(wiringFrom.nodeId, node.id, wiringFrom.port);
+      setWiringFrom(null);
+      return;
+    }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    onSelectNode(node.id);
+    onSelectLink(null);
+    onNodeMoveStart();
+    const pt = clientToWorld(e.clientX, e.clientY);
+    setDraggingId(node.id);
+    setDragOffset({ dx: pt.x - node.x, dy: pt.y - node.y });
+  };
+
+  const handleStartWire = (e: React.PointerEvent, nodeId: string, port: PortName) => {
+    e.stopPropagation();
+    const pt = clientToWorld(e.clientX, e.clientY);
+    setCursorWorld(pt);
+    setWiringFrom((prev) => (prev && prev.nodeId === nodeId && prev.port === port ? null : { nodeId, port }));
   };
 
   const handleCompleteWire = (e: React.PointerEvent, targetId: string) => {
     e.stopPropagation();
-    if (wiringFromId && wiringFromId !== targetId) {
-      onAddLink(wiringFromId, targetId);
-      setWiringFromId(null);
+    if (wiringFrom && wiringFrom.nodeId !== targetId) {
+      onAddLink(wiringFrom.nodeId, targetId, wiringFrom.port);
+      setWiringFrom(null);
     }
   };
 
@@ -283,66 +420,71 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     const kind = e.dataTransfer.getData('application/x-lsslsi-kind') as NodeKind;
     if (!kind) return;
     e.preventDefault();
-    const pt = clientToLogical(e.clientX, e.clientY);
-    onDropNewNode(kind, pt.x, pt.y);
+    const pt = clientToWorld(e.clientX, e.clientY);
+    const x = snapGrid ? Math.round(pt.x / 24) * 24 : pt.x;
+    const y = snapGrid ? Math.round(pt.y / 24) * 24 : pt.y;
+    onDropNewNode(kind, x, y);
   };
 
   return (
     <div className="field-column">
-      {/* Clean Non-Overlapping Scenario / Mode Ribbon */}
-      {showScenarioGuide && (
-        <div className="scenario-ribbon">
-          <div className="scenario-ribbon-main">
-            <span className="scenario-ribbon-badge">
-              <BookOpen size={11} /> {scenarioGuide.title}
-            </span>
-            <span className="scenario-ribbon-text">
-              {scenarioGuide.whatItDemonstrates}{' '}
-              <span className="opacity-75">
-                <b>Tip:</b> {scenarioGuide.whatToWatch[0]}
+      {/* Challenge HUD in v3 mode, or Scenario Guide Ribbon in v1/v2 mode */}
+      {mode === 'v3_challenges' && challengeState ? (
+        <ChallengeHud
+          challengeState={challengeState}
+          completedChallenges={completedChallenges}
+          onSelectChallenge={onSelectChallenge}
+          onStartWave={onStartChallengeWave}
+          onStopWave={onStopChallengeWave}
+        />
+      ) : (
+        showScenarioGuide && (
+          <div className="scenario-ribbon">
+            <div className="scenario-ribbon-main">
+              <span className="scenario-ribbon-badge">
+                <BookOpen size={11} /> {scenarioGuide.title}
               </span>
-            </span>
+              <span className="scenario-ribbon-text">
+                {scenarioGuide.whatItDemonstrates}{' '}
+                <span className="opacity-75">
+                  <b>Tip:</b> {scenarioGuide.whatToWatch[0]}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              className="guide-close-btn"
+              onClick={() => setShowScenarioGuide(false)}
+              title="Hide guide ribbon"
+            >
+              <X size={12} />
+            </button>
           </div>
-          <button
-            type="button"
-            className="guide-close-btn"
-            onClick={() => setShowScenarioGuide(false)}
-            title="Hide guide ribbon"
-          >
-            <X size={12} />
-          </button>
-        </div>
+        )
       )}
 
       <div
-        ref={containerRef}
+        ref={stageRef}
+        onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
+        onWheel={handleWheel}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
         onClick={() => {
-          setPinnedLinkId(null);
-          setWiringFromId(null);
+          onSelectLink(null);
+          setWiringFrom(null);
         }}
         className={`field-stage relative w-full flex-1 overflow-hidden select-none ${
           darkField ? 'field-dark' : 'field-light'
-        } ${showGrid ? 'field-grid-on' : ''} ${wiringFromId ? 'cursor-crosshair' : ''}`}
+        } ${showGrid ? 'field-grid-on' : ''} ${wiringFrom ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : ''}`}
       >
-        {/* Zone Watermarks */}
-        <div className="field-zones-row pointer-events-none">
-          <div className="field-zone-tag">INGRESS & SECURITY</div>
-          <div className="field-zone-tag">CACHE · ROUTING · QUEUES</div>
-          <div className="field-zone-tag">SERVERLESS & SERVERS</div>
-          <div className="field-zone-tag">SQLITE WASM & STORAGE</div>
-        </div>
-
         {/* Empty Canvas Prompt */}
         {nodes.length === 0 && (
           <div className="empty-canvas-prompt pointer-events-none">
             <div className="pixel-heading text-sm mb-1">BLANK BACKEND FIELD</div>
             <div className="text-xs opacity-75">
-              Drag parts from the left <b>BACKEND PARTS</b> toolbox (start with <b>Client Traffic</b>), then wire{' '}
-              <b>OUT → IN</b> dots!
+              Drag parts from the left <b>BACKEND PARTS</b> toolbox, wire <b>OUT → IN</b> ports, and press <b>FIRE</b>!
             </div>
           </div>
         )}
@@ -352,15 +494,15 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
           <div className="wiring-banner">
             <Cable size={13} />
             <span>
-              Wiring from <b>{wiringFromNode.label}</b> — click any target computer (or its blue <b>IN</b> dot) to connect,
-              or click blank field to cancel.
+              Wiring from <b>{wiringFromNode.label}</b> [{wiringFrom!.port.toUpperCase()}] — click any target computer
+              to connect, or click blank space to cancel.
             </span>
           </div>
         )}
 
         {/* Incident Diagnostics Alert Button & Drawer */}
         {incidents.length > 0 && (
-          <div className="incident-dock" onClick={(e) => e.stopPropagation()}>
+          <div className="incident-dock" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setShowIncidentsDrawer((v) => !v)}
@@ -414,7 +556,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
         {/* Connection Explainer & Cut Wire Toast */}
         {activeLink && activeLinkGuide && (
-          <div className="connection-guide-toast" onClick={(e) => e.stopPropagation()}>
+          <div className="connection-guide-toast" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2 mb-0.5">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Cable size={12} className="text-amber-600 flex-shrink-0" />
@@ -426,20 +568,14 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                   className="pixel-btn pixel-btn-xs pixel-btn-red"
                   onClick={() => {
                     onRemoveLink(activeLink.id);
-                    setPinnedLinkId(null);
+                    onSelectLink(null);
                     setHoveredLinkId(null);
                   }}
-                  title="Cut / delete this wire"
                 >
-                  <Scissors size={11} /> Cut Wire
+                  <Scissors size={11} /> Cut (Del)
                 </button>
-                {pinnedLinkId && (
-                  <button
-                    type="button"
-                    className="guide-close-btn"
-                    onClick={() => setPinnedLinkId(null)}
-                    title="Close"
-                  >
+                {selectedLinkId && (
+                  <button type="button" className="guide-close-btn" onClick={() => onSelectLink(null)}>
                     <X size={11} />
                   </button>
                 )}
@@ -447,325 +583,371 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
             </div>
             <p className="text-[11px] leading-snug mb-0.5">{activeLinkGuide.plainEnglish}</p>
             <div className="text-[10px] opacity-75">
-              <b>Traffic:</b> {activeLinkGuide.packetTypes} · <i>Click wire to pin or cut</i>
+              <b>Traffic:</b> {activeLinkGuide.packetTypes}
             </div>
           </div>
         )}
 
-        {/* SVG Wires & Packets Layer */}
-        <svg
-          viewBox={`0 0 ${LOGICAL_W} ${LOGICAL_H}`}
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full"
-          style={{ pointerEvents: 'none' }}
+        {/* ==================== PANNABLE & ZOOMABLE WORLD ==================== */}
+        <div
+          className="field-world"
+          style={{
+            transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`,
+          }}
         >
-          <defs>
-            <marker id="arrow-wire" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
-            </marker>
-          </defs>
+          {/* SVG Curved Bézier Wires & Packets Layer */}
+          <svg
+            width={1200}
+            height={700}
+            style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}
+          >
+            <defs>
+              <marker id="arrow-wire" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+              </marker>
+            </defs>
 
-          {/* Live Preview Wire while connecting OUT -> IN */}
-          {wiringFromNode && (
-            <line
-              x1={wiringFromNode.x + 56}
-              y1={wiringFromNode.y}
-              x2={cursorLogical.x}
-              y2={cursorLogical.y}
-              stroke="#10b981"
-              strokeWidth={3.5}
-              strokeDasharray="6 5"
-            />
-          )}
+            {/* Live Preview Wire while connecting OUT -> IN */}
+            {wiringFromNode && wiringFrom && (
+              <path
+                d={`M ${wiringFromNode.x + 59} ${wiringFromNode.y + getPortOffsetY(wiringFromNode, wiringFrom.port)} C ${
+                  wiringFromNode.x + 120
+                } ${wiringFromNode.y + getPortOffsetY(wiringFromNode, wiringFrom.port)}, ${cursorWorld.x - 60} ${
+                  cursorWorld.y
+                }, ${cursorWorld.x} ${cursorWorld.y}`}
+                fill="none"
+                stroke="#10b981"
+                strokeWidth={3}
+                strokeDasharray="6 5"
+              />
+            )}
 
-          {/* Connection Cables */}
-          {showWires &&
-            links.map((link) => {
-              const from = nodeMap.get(link.from);
-              const to = nodeMap.get(link.to);
-              if (!from || !to) return null;
+            {/* Curved Connection Wires */}
+            {showWires &&
+              links.map((link) => {
+                const from = nodeMap.get(link.from);
+                const to = nodeMap.get(link.to);
+                if (!from || !to) return null;
 
-              const isPartitionedWal = link.kind === 'wal' && to.sqliteReplica?.partitioned;
-              const isHighlighted = activeLinkId === link.id;
-              const mx = (from.x + to.x) / 2;
-              const my = (from.y + to.y) / 2;
+                const isPartitionedWal = link.kind === 'wal' && to.sqliteReplica?.partitioned;
+                const isHighlighted = activeLinkId === link.id;
+                const x1 = from.x + 59;
+                const y1 = from.y + getPortOffsetY(from, link.fromPort);
+                const x2 = to.x - 59;
+                const y2 = to.y;
+                const dx = Math.max(46, Math.abs(x2 - x1) * 0.42);
+                const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                const mid = cubicBezierPoint(0.5, x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2);
 
-              return (
-                <g key={link.id}>
-                  <line
-                    x1={from.x}
-                    y1={from.y}
-                    x2={to.x}
-                    y2={to.y}
-                    stroke={isHighlighted ? '#0ea5e9' : isPartitionedWal ? '#ef4444' : LINK_COLORS[link.kind]}
-                    strokeWidth={isHighlighted ? 4.5 : isPartitionedWal ? 3 : 2.3}
-                    strokeDasharray={isPartitionedWal ? '5 7' : link.dashed ? '6 6' : undefined}
-                    strokeOpacity={isHighlighted ? 0.95 : darkField ? 0.6 : 0.48}
-                    markerEnd="url(#arrow-wire)"
-                  />
-                  {/* Wide Click/Hover Hit Target */}
-                  <line
-                    x1={from.x}
-                    y1={from.y}
-                    x2={to.x}
-                    y2={to.y}
-                    stroke="transparent"
-                    strokeWidth={16}
-                    style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                    onMouseEnter={() => setHoveredLinkId(link.id)}
-                    onMouseLeave={() => setHoveredLinkId((prev) => (prev === link.id ? null : prev))}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPinnedLinkId((prev) => (prev === link.id ? null : link.id));
-                    }}
-                  />
-                  {link.label && (
-                    <g
-                      transform={`translate(${mx}, ${my})`}
-                      style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                return (
+                  <g key={link.id}>
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={isHighlighted ? '#0ea5e9' : isPartitionedWal ? '#ef4444' : LINK_COLORS[link.kind]}
+                      strokeWidth={isHighlighted ? 4.2 : isPartitionedWal ? 3 : 2.2}
+                      strokeDasharray={isPartitionedWal ? '5 7' : link.dashed ? '6 5' : undefined}
+                      strokeOpacity={isHighlighted ? 0.98 : darkField ? 0.65 : 0.55}
+                      markerEnd="url(#arrow-wire)"
+                    />
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={16}
+                      style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                       onMouseEnter={() => setHoveredLinkId(link.id)}
                       onMouseLeave={() => setHoveredLinkId((prev) => (prev === link.id ? null : prev))}
+                      onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setPinnedLinkId((prev) => (prev === link.id ? null : link.id));
+                        onSelectLink(selectedLinkId === link.id ? null : link.id);
                       }}
-                    >
-                      <rect
-                        x={-link.label.length * 3.3 - 5}
-                        y={-9}
-                        width={link.label.length * 6.6 + 10}
-                        height={16}
-                        rx={2}
-                        fill={isHighlighted ? '#0284c7' : darkField ? '#0f172a' : '#f4f5ef'}
-                        stroke={isHighlighted ? '#0c4a6e' : isPartitionedWal ? '#ef4444' : darkField ? '#334155' : '#cbd5e1'}
-                        strokeWidth={isHighlighted ? 1.5 : 1}
-                      />
-                      <text
-                        textAnchor="middle"
-                        y={3}
-                        fontSize={9.5}
-                        fontFamily="'JetBrains Mono', monospace"
-                        fontWeight={600}
-                        fill={isHighlighted ? '#ffffff' : isPartitionedWal ? '#ef4444' : darkField ? '#94a3b8' : '#475569'}
+                    />
+                    {link.label && (
+                      <g
+                        transform={`translate(${mid.x}, ${mid.y})`}
+                        style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                        onMouseEnter={() => setHoveredLinkId(link.id)}
+                        onMouseLeave={() => setHoveredLinkId((prev) => (prev === link.id ? null : prev))}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectLink(selectedLinkId === link.id ? null : link.id);
+                        }}
                       >
-                        {isPartitionedWal ? '✕ PARTITIONED' : link.label}
-                      </text>
-                    </g>
-                  )}
+                        <rect
+                          x={-link.label.length * 3.3 - 5}
+                          y={-9}
+                          width={link.label.length * 6.6 + 10}
+                          height={16}
+                          rx={2}
+                          fill={isHighlighted ? '#0284c7' : darkField ? '#0f172a' : '#f4f5ef'}
+                          stroke={isHighlighted ? '#0c4a6e' : isPartitionedWal ? '#ef4444' : darkField ? '#334155' : '#cbd5e1'}
+                          strokeWidth={isHighlighted ? 1.5 : 1}
+                        />
+                        <text
+                          textAnchor="middle"
+                          y={3}
+                          fontSize={9}
+                          fontFamily="'JetBrains Mono', monospace"
+                          fontWeight={600}
+                          fill={isHighlighted ? '#ffffff' : isPartitionedWal ? '#ef4444' : darkField ? '#94a3b8' : '#475569'}
+                        >
+                          {isPartitionedWal ? '✕ PARTITIONED' : link.label}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+
+            {/* Animated Pixel Data Packets riding the exact Bézier curves */}
+            {packets.map((pkt) => {
+              const from = nodeMap.get(pkt.fromId);
+              const to = nodeMap.get(pkt.toId);
+              if (!from || !to) return null;
+
+              let pos: { x: number; y: number };
+              if (pkt.isReturning) {
+                const x1 = from.x - 55;
+                const y1 = from.y;
+                const x2 = to.x + 55;
+                const y2 = to.y;
+                const dx = Math.max(46, Math.abs(x2 - x1) * 0.42);
+                pos = cubicBezierPoint(pkt.progress, x1, y1, x1 - dx, y1, x2 + dx, y2, x2, y2);
+              } else {
+                const matchLink = links.find((l) => l.from === pkt.fromId && l.to === pkt.toId);
+                const x1 = from.x + 59;
+                const y1 = from.y + getPortOffsetY(from, matchLink?.fromPort);
+                const x2 = to.x - 59;
+                const y2 = to.y;
+                const dx = Math.max(46, Math.abs(x2 - x1) * 0.42);
+                pos = cubicBezierPoint(pkt.progress, x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2);
+              }
+
+              const colors = PACKET_COLORS[pkt.kind];
+              const w = Math.max(44, pkt.label.length * 6.1 + 10);
+
+              return (
+                <g key={pkt.id} transform={`translate(${pos.x}, ${pos.y})`} style={{ pointerEvents: 'none' }}>
+                  <rect x={-w / 2 + 2} y={-8} width={w} height={18} fill="rgba(15,23,42,0.28)" />
+                  <rect x={-w / 2} y={-10} width={w} height={18} fill={colors.bg} stroke={colors.border} strokeWidth={1.8} />
+                  <text
+                    textAnchor="middle"
+                    y={2}
+                    fontSize={9}
+                    fontFamily="'JetBrains Mono', monospace"
+                    fontWeight={700}
+                    fill={colors.text}
+                  >
+                    {pkt.label}
+                  </text>
                 </g>
               );
             })}
+          </svg>
 
-          {/* Animated Pixel Data Packets */}
-          {packets.map((pkt) => {
-            const from = nodeMap.get(pkt.fromId);
-            const to = nodeMap.get(pkt.toId);
-            if (!from || !to) return null;
-
-            const x = from.x + (to.x - from.x) * pkt.progress;
-            const y = from.y + (to.y - from.y) * pkt.progress;
-            const colors = PACKET_COLORS[pkt.kind];
-            const w = Math.max(46, pkt.label.length * 6.2 + 12);
+          {/* Interactive Computer Sprites */}
+          {nodes.map((node) => {
+            const isSelected = node.id === selectedNodeId;
+            const badge = getNodeStatusBadge(node);
+            const guide = SPRITE_GUIDES[node.kind];
+            const isWireTarget = Boolean(wiringFrom && wiringFrom.nodeId !== node.id);
+            const outPorts = getOutputPorts(node.kind);
 
             return (
-              <g key={pkt.id} transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-                <rect x={-w / 2 + 2} y={-9} width={w} height={20} fill="rgba(15,23,42,0.3)" />
-                <rect x={-w / 2} y={-11} width={w} height={20} fill={colors.bg} stroke={colors.border} strokeWidth={2} />
-                <text
-                  textAnchor="middle"
-                  y={2}
-                  fontSize={9.5}
-                  fontFamily="'JetBrains Mono', monospace"
-                  fontWeight={700}
-                  fill={colors.text}
-                >
-                  {pkt.label}
-                </text>
-              </g>
+              <div
+                key={node.id}
+                onPointerDown={(e) => handleNodePointerDown(e, node)}
+                onClick={(e) => e.stopPropagation()}
+                title={`${node.label}: ${guide.summary}`}
+                style={{
+                  left: `${node.x}px`,
+                  top: `${node.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`sprite-card ${isSelected ? 'sprite-selected' : ''} ${
+                  node.activityFlashMs > 0 ? 'sprite-flash' : ''
+                } ${node.errorFlashMs > 0 ? 'sprite-error' : ''} ${!node.enabled ? 'sprite-offline' : ''} ${
+                  isWireTarget ? 'sprite-wire-target' : ''
+                }`}
+              >
+                {isSelected && (
+                  <button
+                    type="button"
+                    className="sprite-delete-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveNode(node.id);
+                    }}
+                    title={`Delete ${node.label} (Del)`}
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                )}
+
+                {/* Left IN Port */}
+                {node.kind !== 'client' && node.kind !== 'cron' && (
+                  <button
+                    type="button"
+                    className={`port-dot port-in ${isWireTarget ? 'port-pulse' : ''}`}
+                    onPointerDown={(e) => handleCompleteWire(e, node.id)}
+                    onPointerUp={(e) => handleCompleteWire(e, node.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    title={`IN port (${node.label})`}
+                  />
+                )}
+
+                {/* Explicit Typed Right OUT Ports */}
+                {outPorts.map((port) => {
+                  const isActivePort = wiringFrom?.nodeId === node.id && wiringFrom.port === port.name;
+                  return (
+                    <button
+                      key={port.name}
+                      type="button"
+                      style={{ top: `${port.yOffsetPct}%`, backgroundColor: port.color }}
+                      className={`port-dot port-out ${port.label ? 'port-labeled' : ''} ${isActivePort ? 'port-active' : ''}`}
+                      onPointerDown={(e) => handleStartWire(e, node.id, port.name)}
+                      onClick={(e) => e.stopPropagation()}
+                      title={`${port.label || 'OUT'} port (${node.label}) — click or drag to wire`}
+                    >
+                      {port.label && <span className="port-tag">{port.label}</span>}
+                    </button>
+                  );
+                })}
+
+                <div className={`sprite-status-pill ${badge.tone}`}>{badge.text}</div>
+                <div className="sprite-art-box">
+                  <PixelComputerSprite node={node} size={56} />
+                </div>
+                <div className="sprite-nameplate">
+                  <div className="sprite-title">{node.label}</div>
+                  <div className="sprite-subtitle">{node.subtitle}</div>
+                </div>
+
+                {node.serverless && node.serverless.state === 'cold_start' && (
+                  <div className="sprite-mini-bar">
+                    <div
+                      className="sprite-mini-fill bg-amber-400"
+                      style={{
+                        width: `${Math.max(
+                          5,
+                          100 - (node.serverless.bootRemainingMs / node.serverless.coldStartMs) * 100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                )}
+                {node.serverless && node.serverless.state === 'warm' && (
+                  <div className="sprite-mini-bar">
+                    <div
+                      className="sprite-mini-fill bg-emerald-400"
+                      style={{ width: `${Math.max(2, (node.serverless.idleRemainingMs / node.serverless.idleTimeoutMs) * 100)}%` }}
+                    />
+                  </div>
+                )}
+                {node.server && node.server.crashedMs === 0 && (
+                  <div className="sprite-mini-bar">
+                    <div
+                      className={`sprite-mini-fill ${node.server.cpuPct > 75 ? 'bg-red-600' : 'bg-sky-400'}`}
+                      style={{ width: `${node.server.cpuPct}%` }}
+                    />
+                  </div>
+                )}
+                {node.gateway && (
+                  <div className="sprite-mini-bar">
+                    <div
+                      className="sprite-mini-fill bg-sky-400"
+                      style={{ width: `${(node.gateway.tokens / node.gateway.maxTokens) * 100}%` }}
+                    />
+                  </div>
+                )}
+              </div>
             );
           })}
-        </svg>
 
-        {/* Interactive Computer Sprites Layer */}
-        {nodes.map((node) => {
-          const isSelected = node.id === selectedNodeId;
-          const badge = getNodeStatusBadge(node);
-          const guide = SPRITE_GUIDES[node.kind];
-          const leftPct = (node.x / LOGICAL_W) * 100;
-          const topPct = (node.y / LOGICAL_H) * 100;
-          const isWireTarget = Boolean(wiringFromId && wiringFromId !== node.id);
-
-          return (
-            <div
-              key={node.id}
-              onPointerDown={(e) => handleNodePointerDown(e, node)}
-              onClick={(e) => e.stopPropagation()}
-              title={`${node.label}: ${guide.summary}`}
-              style={{
-                left: `${leftPct}%`,
-                top: `${topPct}%`,
-                transform: 'translate(-50%, -50%)',
-              }}
-              className={`sprite-card ${isSelected ? 'sprite-selected' : ''} ${
-                node.activityFlashMs > 0 ? 'sprite-flash' : ''
-              } ${node.errorFlashMs > 0 ? 'sprite-error' : ''} ${!node.enabled ? 'sprite-offline' : ''} ${
-                isWireTarget ? 'sprite-wire-target' : ''
-              }`}
-            >
-              {/* Quick Delete Sprite Button (visible when selected) */}
-              {isSelected && (
-                <button
-                  type="button"
-                  className="sprite-delete-btn"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveNode(node.id);
-                  }}
-                  title={`Delete ${node.label}`}
-                >
-                  <Trash2 size={10} />
-                </button>
-              )}
-
-              {/* Left IN Port */}
-              {node.kind !== 'client' && node.kind !== 'cron' && (
-                <button
-                  type="button"
-                  className={`port-dot port-in ${isWireTarget ? 'port-pulse' : ''}`}
-                  onPointerDown={(e) => handleCompleteWire(e, node.id)}
-                  onPointerUp={(e) => handleCompleteWire(e, node.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  title={`IN port (${node.label}) — connect wires here`}
-                />
-              )}
-
-              {/* Right OUT Port */}
-              <button
-                type="button"
-                className={`port-dot port-out ${wiringFromId === node.id ? 'port-active' : ''}`}
-                onPointerDown={(e) => handleStartWire(e, node.id)}
-                onClick={(e) => e.stopPropagation()}
-                title={`OUT port (${node.label}) — click or drag to wire to another computer`}
-              />
-
-              {/* Top live telemetry pill */}
-              <div className={`sprite-status-pill ${badge.tone}`}>{badge.text}</div>
-
-              {/* Pixel-art Computer Sprite */}
-              <div className="sprite-art-box">
-                <PixelComputerSprite node={node} size={56} />
+          {/* Floating Pixel Juice Popups */}
+          {popups.map((pop) => {
+            const pct = pop.ageMs / pop.maxAgeMs;
+            return (
+              <div
+                key={pop.id}
+                className={`floating-popup popup-${pop.tone}`}
+                style={{
+                  left: `${pop.x}px`,
+                  top: `${pop.y - pct * 32}px`,
+                  opacity: Math.max(0, 1 - pct * 1.1),
+                }}
+              >
+                {pop.text}
               </div>
-
-              {/* Sprite Nameplate */}
-              <div className="sprite-nameplate">
-                <div className="sprite-title">{node.label}</div>
-                <div className="sprite-subtitle">{node.subtitle}</div>
-              </div>
-
-              {/* Mini live progress bar */}
-              {node.serverless && node.serverless.state === 'cold_start' && (
-                <div className="sprite-mini-bar">
-                  <div
-                    className="sprite-mini-fill bg-amber-400"
-                    style={{
-                      width: `${Math.max(
-                        5,
-                        100 - (node.serverless.bootRemainingMs / node.serverless.coldStartMs) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              )}
-              {node.serverless && node.serverless.state === 'warm' && (
-                <div className="sprite-mini-bar">
-                  <div
-                    className="sprite-mini-fill bg-emerald-400"
-                    style={{
-                      width: `${Math.max(
-                        2,
-                        (node.serverless.idleRemainingMs / node.serverless.idleTimeoutMs) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              )}
-              {node.server && node.server.crashedMs === 0 && (
-                <div className="sprite-mini-bar">
-                  <div
-                    className={`sprite-mini-fill ${node.server.cpuPct > 75 ? 'bg-red-600' : 'bg-sky-400'}`}
-                    style={{ width: `${node.server.cpuPct}%` }}
-                  />
-                </div>
-              )}
-              {node.gateway && (
-                <div className="sprite-mini-bar">
-                  <div
-                    className="sprite-mini-fill bg-sky-400"
-                    style={{ width: `${(node.gateway.tokens / node.gateway.maxTokens) * 100}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
 
         {/* Bottom Dock */}
-        <div className="field-bottom-dock">
+        <div className="field-bottom-dock" onPointerDown={(e) => e.stopPropagation()}>
           <div className="field-floating-bar">
-            {mode === 'v2_builder' && (
-              <button
-                type="button"
-                className="pixel-btn pixel-btn-sm pixel-btn-red"
-                onClick={onClearCanvas}
-                title="Clear all sprites & wires for a 100% blank canvas"
-              >
-                <Eraser size={13} />
+            {(mode === 'v2_builder' || mode === 'v3_challenges') && (
+              <button type="button" className="pixel-btn pixel-btn-sm pixel-btn-red" onClick={onClearCanvas} title="Clear field">
+                <Eraser size={12} />
                 <span>Clear</span>
               </button>
             )}
-
             <button
               type="button"
-              className={`pixel-btn pixel-btn-sm ${showScenarioGuide ? 'pixel-btn-sky' : ''}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowScenarioGuide((v) => !v);
-              }}
-              title="Toggle Guide Ribbon"
+              className={`pixel-btn pixel-btn-sm ${snapGrid ? 'pixel-btn-sky' : ''}`}
+              onClick={() => setSnapGrid((v) => !v)}
+              title="Toggle 24px Snap-to-Grid"
             >
-              <BookOpen size={13} />
-              <span>Guide</span>
+              <Magnet size={12} />
+              <span>Snap</span>
             </button>
-
-            <button
-              type="button"
-              className="pixel-btn pixel-btn-sm"
-              onClick={() => setShowWires((v) => !v)}
-              title="Toggle wires"
-            >
-              <GitBranch size={13} />
-              <span>{showWires ? 'Wires' : 'No Wires'}</span>
+            <div className="zoom-group">
+              <button
+                type="button"
+                className="speed-btn"
+                onClick={() => setView((v) => ({ ...v, zoom: Math.max(0.5, Number((v.zoom - 0.12).toFixed(2))) }))}
+                title="Zoom Out"
+              >
+                <ZoomOut size={12} />
+              </button>
+              <button type="button" className="speed-btn" onClick={fitView} title="Fit Canvas">
+                <Maximize2 size={11} /> {Math.round(view.zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className="speed-btn"
+                onClick={() => setView((v) => ({ ...v, zoom: Math.min(1.6, Number((v.zoom + 0.12).toFixed(2))) }))}
+                title="Zoom In"
+              >
+                <ZoomIn size={12} />
+              </button>
+            </div>
+            {mode !== 'v3_challenges' && (
+              <button
+                type="button"
+                className={`pixel-btn pixel-btn-sm ${showScenarioGuide ? 'pixel-btn-sky' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowScenarioGuide((v) => !v);
+                }}
+              >
+                <BookOpen size={12} />
+                <span>Guide</span>
+              </button>
+            )}
+            <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setShowWires((v) => !v)}>
+              <GitBranch size={12} />
+              <span>{showWires ? 'Wires' : 'Hide'}</span>
             </button>
-
-            <button
-              type="button"
-              className="pixel-btn pixel-btn-sm"
-              onClick={() => setShowGrid((v) => !v)}
-              title="Toggle grid"
-            >
-              <Grid size={13} />
-              <span>{showGrid ? 'Grid' : 'Blank'}</span>
+            <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setShowGrid((v) => !v)}>
+              <Grid size={12} />
             </button>
-
-            <button
-              type="button"
-              className="pixel-btn pixel-btn-sm"
-              onClick={() => setDarkField((v) => !v)}
-              title="Light / Dark Field"
-            >
-              {darkField ? <Sun size={13} /> : <Moon size={13} />}
-              <span>{darkField ? 'Light' : 'Dark'}</span>
+            <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setDarkField((v) => !v)}>
+              {darkField ? <Sun size={12} /> : <Moon size={12} />}
             </button>
           </div>
 

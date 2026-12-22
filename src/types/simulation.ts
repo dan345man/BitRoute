@@ -15,7 +15,9 @@ export type NodeKind =
   | 'sqlite_replica'
   | 'blob';
 
-export type AppMode = 'v1_scenarios' | 'v2_builder';
+export type AppMode = 'v1_scenarios' | 'v2_builder' | 'v3_challenges';
+
+export type PortName = 'out' | 'get' | 'post' | 'job' | 'blob' | 'miss' | 'wal' | 'dlq';
 
 export type ServerlessState = 'sleeping' | 'cold_start' | 'warm' | 'busy';
 export type BreakerState = 'closed' | 'open' | 'half_open';
@@ -47,7 +49,8 @@ export type IncidentCode =
   | 'UNSYNCED_REPLICA'
   | 'DEAD_END_ROUTE'
   | 'CIRCUIT_OPEN'
-  | 'SQLITE_BUSY';
+  | 'SQLITE_BUSY'
+  | 'SERVERLESS_THROTTLED';
 
 export interface IncidentRecord {
   id: string;
@@ -62,12 +65,22 @@ export interface IncidentRecord {
   lastSeenMs: number;
 }
 
+export interface FloatingPopup {
+  id: string;
+  nodeId: string;
+  x: number;
+  y: number;
+  text: string;
+  tone: 'ok' | 'warn' | 'err' | 'sql' | 'info';
+  ageMs: number;
+  maxAgeMs: number;
+}
+
 export interface SpriteNode {
   id: string;
   kind: NodeKind;
   label: string;
   subtitle: string;
-  /** Logical canvas coordinates (0..1200 x 0..700) */
   x: number;
   y: number;
   enabled: boolean;
@@ -77,13 +90,11 @@ export interface SpriteNode {
   requestsHandled: number;
   errorsCount: number;
   avgLatencyMs: number;
-  /** Cost tracking */
   fixedMonthlyUsd: number;
   usageUnits: number;
-  /** Kind-specific live state */
   client?: {
-    unauthRate: number; // 0..1 fraction of requests missing valid JWT
-    blobRate: number; // 0..0.5 fraction of requests that are file uploads
+    unauthRate: number;
+    blobRate: number;
   };
   cron?: {
     intervalMs: number;
@@ -141,6 +152,7 @@ export interface SpriteNode {
     execRemainingMs: number;
     activeRequests: number;
     maxConcurrency: number;
+    throttledCount: number;
     coldStartCount: number;
     warmHitCount: number;
     memoryMb: number;
@@ -171,9 +183,12 @@ export interface SpriteNode {
   };
   sqlitePrimary?: {
     journalMode: 'WAL' | 'DELETE';
+    busyTimeoutMs: number;
     writeLockMs: number;
     writeLockHolder: string | null;
+    waitingLockCount: number;
     contentionCount: number;
+    busyFailures: number;
     walFrames: WalFrame[];
     checkpointThreshold: number;
     checkpointsDone: number;
@@ -244,6 +259,7 @@ export interface SimLink {
   id: string;
   from: string;
   to: string;
+  fromPort?: PortName;
   label?: string;
   dashed?: boolean;
   kind: LinkKind;
@@ -261,6 +277,9 @@ export interface SimPacket {
   traceId: string;
   hops: number;
   visitedIds: string[];
+  /** Call stack for true hop-by-hop response return paths */
+  callStack: string[];
+  isReturning: boolean;
   payload: {
     method?: 'GET' | 'POST' | 'PUT';
     path?: string;
@@ -281,7 +300,7 @@ export interface SimPacket {
     authVerified?: boolean;
     passedCompute?: boolean;
     fileSizeMb?: number;
-    retried?: boolean;
+    missedCacheIds?: string[];
   };
 }
 
@@ -336,6 +355,38 @@ export interface CloudCostSummary {
   items: CostBreakdownItem[];
 }
 
+export interface LatencyPercentiles {
+  p50: number;
+  p95: number;
+  p99: number;
+  sampleCount: number;
+}
+
+export interface ChallengeGoalCheck {
+  label: string;
+  passed: boolean;
+  currentText: string;
+  targetText: string;
+}
+
+export interface ChallengeRuntimeState {
+  challengeId: string;
+  status: 'idle' | 'running' | 'passed' | 'failed';
+  elapsedMs: number;
+  durationMs: number;
+  starsEarned: number;
+  checks: ChallengeGoalCheck[];
+}
+
+export interface BlueprintData {
+  version: 3;
+  mode: AppMode;
+  activeScenario: string;
+  nodes: SpriteNode[];
+  links: SimLink[];
+  savedAt: string;
+}
+
 export interface SimulationSnapshot {
   mode: AppMode;
   running: boolean;
@@ -344,9 +395,15 @@ export interface SimulationSnapshot {
   nodes: SpriteNode[];
   links: SimLink[];
   packets: SimPacket[];
+  popups: FloatingPopup[];
   events: TraceEvent[];
   incidents: IncidentRecord[];
   cloudCost: CloudCostSummary;
+  latency: LatencyPercentiles;
+  challengeState: ChallengeRuntimeState | null;
+  completedChallenges: Record<string, number>; // challengeId -> best stars (1..3)
+  canUndo: boolean;
+  canRedo: boolean;
   autoTrafficRps: number;
   readWriteRatio: number;
   useExpressBridge: boolean;
@@ -360,6 +417,7 @@ export interface SimulationSnapshot {
     authDenied: number;
     errors: number;
     crashes: number;
+    securityBreaches: number;
     cacheHits: number;
     cacheMisses: number;
     coldStarts: number;
@@ -367,5 +425,6 @@ export interface SimulationSnapshot {
     sqlReads: number;
     sqlWrites: number;
     walFramesSynced: number;
+    dlqQuarantined: number;
   };
 }

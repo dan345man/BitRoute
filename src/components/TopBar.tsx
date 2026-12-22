@@ -1,31 +1,63 @@
 import React, { useState } from 'react';
 import type { AppMode, ScenarioPreset, SimulationSnapshot } from '../types/simulation';
-import { Play, Pause, RotateCcw, Zap, Save, Cpu, Database, Server, DollarSign, Layers, Wrench } from 'lucide-react';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Zap,
+  Save,
+  FolderOpen,
+  Cpu,
+  DollarSign,
+  Layers,
+  Wrench,
+  Trophy,
+  Undo2,
+  Redo2,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+} from 'lucide-react';
 
 interface TopBarProps {
   snapshot: SimulationSnapshot;
   scenarios: ScenarioPreset[];
   saveNotice: string | null;
+  sfxEnabled: boolean;
+  zenMode: boolean;
   onSetMode: (mode: AppMode) => void;
   onToggleRun: () => void;
   onSetSpeed: (speed: number) => void;
   onSelectScenario: (id: string) => void;
   onBurst: () => void;
   onReset: () => void;
-  onSaveLayout: () => void;
+  onSaveBlueprint: () => void;
+  onLoadBlueprint: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onToggleSfx: () => void;
+  onToggleZen: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   snapshot,
   scenarios,
   saveNotice,
+  sfxEnabled,
+  zenMode,
   onSetMode,
   onToggleRun,
   onSetSpeed,
   onSelectScenario,
   onBurst,
   onReset,
-  onSaveLayout,
+  onSaveBlueprint,
+  onLoadBlueprint,
+  onUndo,
+  onRedo,
+  onToggleSfx,
+  onToggleZen,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
 
@@ -33,52 +65,80 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="topbar">
       <div className="topbar-left">
         <div className="brand-badge">
-          <Cpu size={16} />
+          <Cpu size={15} />
           <div>
-            <div className="pixel-heading text-xs leading-none">LSSLSI</div>
-            <div className="text-[10px] opacity-75 leading-tight">Backend Builder</div>
+            <div className="pixel-heading text-xs leading-none">LSSLSI v3</div>
+            <div className="text-[9.5px] opacity-75 leading-tight">Backend Game</div>
           </div>
         </div>
 
-        {/* v1 Classic Scenarios vs v2 Blank Builder Mode Switcher */}
+        {/* 3-Mode Switcher: v1 Scenarios | v2 Blank Builder | v3 Challenges */}
         <div className="mode-switcher">
           <button
             type="button"
             className={`mode-btn ${snapshot.mode === 'v1_scenarios' ? 'mode-active' : ''}`}
             onClick={() => onSetMode('v1_scenarios')}
-            title="v1 Classic Scenarios (now also editable with toolbox & wiring!)"
+            title="v1 Classic Scenarios (editable)"
           >
-            <Layers size={12} />
-            <span>v1 Scenarios</span>
+            <Layers size={11} />
+            <span>v1 Lab</span>
           </button>
           <button
             type="button"
             className={`mode-btn ${snapshot.mode === 'v2_builder' ? 'mode-active-v2' : ''}`}
             onClick={() => onSetMode('v2_builder')}
-            title="v2 Blank Canvas: build & wire your own backend from scratch"
+            title="v2 Blank Canvas Sandbox"
           >
-            <Wrench size={12} />
-            <span>v2 Blank Builder</span>
+            <Wrench size={11} />
+            <span>v2 Builder</span>
+          </button>
+          <button
+            type="button"
+            className={`mode-btn ${snapshot.mode === 'v3_challenges' ? 'mode-active-v3' : ''}`}
+            onClick={() => onSetMode('v3_challenges')}
+            title="v3 Challenge Levels with SLA & Budget Grading"
+          >
+            <Trophy size={11} />
+            <span>Challenges</span>
           </button>
         </div>
 
-        {/* Scenario Dropdown (shown in v1 mode) */}
         {snapshot.mode === 'v1_scenarios' && (
-          <div className="scenario-picker">
-            <select
-              id="scenario-select"
-              value={snapshot.activeScenario}
-              onChange={(e) => onSelectScenario(e.target.value)}
-              className="pixel-select"
-            >
-              {scenarios.map((sc) => (
-                <option key={sc.id} value={sc.id}>
-                  [{sc.badge}] {sc.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            id="scenario-select"
+            value={snapshot.activeScenario}
+            onChange={(e) => onSelectScenario(e.target.value)}
+            className="pixel-select"
+          >
+            {scenarios.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                [{sc.badge}] {sc.name}
+              </option>
+            ))}
+          </select>
         )}
+
+        {/* Undo / Redo */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="pixel-btn pixel-btn-xs"
+            onClick={onUndo}
+            disabled={!snapshot.canUndo}
+            title="Undo (Ctrl+Z)"
+          >
+            <Undo2 size={12} />
+          </button>
+          <button
+            type="button"
+            className="pixel-btn pixel-btn-xs"
+            onClick={onRedo}
+            disabled={!snapshot.canRedo}
+            title="Redo (Ctrl+Y)"
+          >
+            <Redo2 size={12} />
+          </button>
+        </div>
       </div>
 
       <div className="topbar-right">
@@ -88,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className="cost-meter-pill"
             onClick={() => setShowCostBreakdown((v) => !v)}
-            title="Click for per-part monthly cloud cost breakdown"
+            title="Click for itemized monthly cloud bill"
           >
             <DollarSign size={12} />
             <span>${snapshot.cloudCost.totalMonthlyUsd.toFixed(2)}/mo</span>
@@ -123,34 +183,21 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </div>
                 ))}
                 {snapshot.cloudCost.items.length === 0 && (
-                  <div className="text-[11px] opacity-65 italic">No billable services active yet ($0/mo).</div>
+                  <div className="text-[11px] opacity-65 italic">No billable services active ($0/mo).</div>
                 )}
-              </div>
-              <div className="text-[9.5px] opacity-70 mt-2 leading-snug">
-                Tip: Sleeping Serverless workers cost $0 fixed, while Always-On Servers bill $28–$112/mo even when idle.
               </div>
             </div>
           )}
         </div>
 
-        {/* Status Pills */}
-        <div className="hidden xl:flex items-center gap-1.5">
-          <span className={`status-pill ${snapshot.sqliteReady ? 'pill-ok' : 'pill-warn'}`}>
-            <Database size={11} /> {snapshot.sqliteReady ? 'SQLite' : 'DB...'}
-          </span>
-          <span className={`status-pill ${snapshot.expressOnline ? 'pill-ok' : 'pill-muted'}`}>
-            <Server size={11} /> {snapshot.expressOnline ? 'Express' : 'Local'}
-          </span>
-        </div>
-
-        {/* Playback & Speed */}
+        {/* Play / Pause & Speed */}
         <button
           type="button"
           className={`pixel-btn pixel-btn-sm ${snapshot.running ? 'pixel-btn-amber' : 'pixel-btn-emerald'}`}
           onClick={onToggleRun}
+          title="Play / Pause (Space)"
         >
-          {snapshot.running ? <Pause size={13} /> : <Play size={13} />}
-          <span>{snapshot.running ? 'Pause' : 'Play'}</span>
+          {snapshot.running ? <Pause size={12} /> : <Play size={12} />}
         </button>
 
         <div className="speed-group">
@@ -167,22 +214,40 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <button type="button" className="pixel-btn pixel-btn-sm pixel-btn-red" onClick={onBurst} title="Send 8 mixed requests">
-          <Zap size={13} />
+          <Zap size={12} />
           <span>Burst</span>
+        </button>
+
+        {/* Full Blueprint Save & Load */}
+        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onSaveBlueprint} title="Save full v3 blueprint (all parts, wires & settings)">
+          <Save size={12} />
+          <span>{saveNotice ?? 'Save'}</span>
+        </button>
+        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onLoadBlueprint} title="Load last saved blueprint">
+          <FolderOpen size={12} />
+        </button>
+
+        {/* SFX Mute & Zen Fullscreen Field */}
+        <button
+          type="button"
+          className={`pixel-btn pixel-btn-sm ${sfxEnabled ? 'pixel-btn-sky' : ''}`}
+          onClick={onToggleSfx}
+          title={sfxEnabled ? 'Mute Retro SFX' : 'Enable Retro 8-bit SFX'}
+        >
+          {sfxEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
         </button>
 
         <button
           type="button"
-          className="pixel-btn pixel-btn-sm"
-          onClick={onSaveLayout}
-          title="Save layout positions"
+          className={`pixel-btn pixel-btn-sm ${zenMode ? 'pixel-btn-violet' : ''}`}
+          onClick={onToggleZen}
+          title="Zen Focus Mode (collapse sidebars)"
         >
-          <Save size={13} />
-          <span>{saveNotice ?? 'Save'}</span>
+          {zenMode ? <Minimize size={12} /> : <Maximize size={12} />}
         </button>
 
         <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset current mode & SQLite DBs">
-          <RotateCcw size={13} />
+          <RotateCcw size={12} />
         </button>
       </div>
     </header>

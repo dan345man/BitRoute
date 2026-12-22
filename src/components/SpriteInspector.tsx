@@ -59,7 +59,7 @@ interface SpriteInspectorProps {
   onTriggerCheckpoint: (nodeId?: string) => void;
   onTogglePartition: (nodeId?: string) => void;
   onTriggerCron: (cronId: string) => void;
-  onRunSql: (target: 'primary' | 'replica', sql: string) => SqlQueryResult;
+  onRunSql: (nodeId: string, sql: string) => SqlQueryResult;
 }
 
 const SQL_PRESETS = [
@@ -160,7 +160,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
   const guide = SPRITE_GUIDES[node.kind];
   const isSqlite = node.kind === 'sqlite_primary' || node.kind === 'sqlite_replica';
   const dbTarget = node.kind === 'sqlite_replica' ? 'replica' : 'primary';
-  const tableSnapshots = isSqlite ? sqliteEngine.getTableSnapshots(dbTarget) : [];
+  const tableSnapshots = isSqlite ? sqliteEngine.getTableSnapshots(node.id) : [];
   const currentTable = tableSnapshots.find((t) => t.name === selectedTable) ?? tableSnapshots[0];
 
   const nodeMap = new Map(snapshot.nodes.map((n) => [n.id, n]));
@@ -169,12 +169,12 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
   const handleExecSql = (overrideSql?: string) => {
     const q = overrideSql ?? sqlInput;
     if (overrideSql) setSqlInput(overrideSql);
-    const res = onRunSql(dbTarget, q);
+    const res = onRunSql(node.id, q);
     setSqlResult(res);
     onReportChange(
       res.error
-        ? `SQL on ${dbTarget.toUpperCase()} failed: ${res.error}`
-        : `Executed real SQL on ${dbTarget.toUpperCase()} WASM SQLite (${res.rowCount} row(s), ${res.durationMs}ms).`
+        ? `SQL on ${node.label} failed: ${res.error}`
+        : `Executed real SQL on ${node.label}'s isolated WASM SQLite DB (${res.rowCount} row(s), ${res.durationMs}ms).`
     );
   };
 
@@ -872,6 +872,23 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                 }}
               />
             </label>
+            <label className="slider-row">
+              <span>Max Concurrency: <b>{node.serverless.maxConcurrency} req</b></span>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                step={1}
+                value={node.serverless.maxConcurrency}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.serverless) n.serverless.maxConcurrency = v;
+                  });
+                  onReportChange(`Serverless concurrency cap set to ${v} (excess parallel requests throttle with 429).`);
+                }}
+              />
+            </label>
           </div>
         )}
 
@@ -1071,11 +1088,41 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onUpdateNode(node.id, (n) => {
                     if (n.sqlitePrimary) n.sqlitePrimary.journalMode = 'DELETE';
                   });
-                  onReportChange('Switched SQLite to Rollback Journal (~620ms write locks, higher SQLITE_BUSY contention).');
+                  onReportChange(
+                    'Switched to DELETE (Rollback Journal): writes now block BOTH other writes AND concurrent reads (real SQLite lock behavior!).'
+                  );
                 }}
               >
                 Rollback Journal
               </button>
+            </div>
+            <label className="slider-row mb-2">
+              <span>
+                PRAGMA busy_timeout: <b>{node.sqlitePrimary.busyTimeoutMs}ms</b>{' '}
+                {node.sqlitePrimary.busyTimeoutMs === 0 ? '(Fail Instantly!)' : '(Queue & Wait)'}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={1500}
+                step={150}
+                value={node.sqlitePrimary.busyTimeoutMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.sqlitePrimary) n.sqlitePrimary.busyTimeoutMs = v;
+                  });
+                  onReportChange(
+                    v === 0
+                      ? 'PRAGMA busy_timeout = 0ms: overlapping writes immediately fail with 500 SQLITE_BUSY!'
+                      : `PRAGMA busy_timeout = ${v}ms: blocked queries wait up to ${v}ms for the lock instead of failing immediately.`
+                  );
+                }}
+              />
+            </label>
+            <div className="flex items-center justify-between text-[10.5px] mb-1.5">
+              <span>Wait Queue: <b>{node.sqlitePrimary.waitingLockCount}</b></span>
+              <span>Busy Fails: <b className="text-red-600">{node.sqlitePrimary.busyFailures}</b></span>
             </div>
             <div className="flex gap-1 flex-wrap mb-2">
               {node.sqlitePrimary.walFrames.slice(0, 10).map((f) => (

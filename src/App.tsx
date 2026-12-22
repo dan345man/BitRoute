@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { sqliteEngine } from './engine/sqliteEngine';
+import { soundEngine } from './engine/soundEngine';
 import { DEFAULT_SCENARIOS, simulationEngine } from './engine/simulationEngine';
 import { SCENARIO_GUIDES, SPRITE_GUIDES } from './data/explanations';
-import type { AppMode, NodeKind, ScenarioPreset, SimulationSnapshot } from './types/simulation';
+import type { AppMode, BlueprintData, NodeKind, PortName, ScenarioPreset, SimulationSnapshot } from './types/simulation';
 import { TopBar } from './components/TopBar';
 import { PartsToolbox } from './components/PartsToolbox';
 import { FieldCanvas } from './components/FieldCanvas';
@@ -12,9 +13,12 @@ import { EventTicker } from './components/EventTicker';
 export const App: React.FC = () => {
   const [snapshot, setSnapshot] = useState<SimulationSnapshot>(() => simulationEngine.getSnapshot());
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>('sqlite-primary');
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
   const [scenarios, setScenarios] = useState<ScenarioPreset[]>(DEFAULT_SCENARIOS);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [lastChangeNote, setLastChangeNote] = useState<string | null>(null);
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
+  const [zenMode, setZenMode] = useState<boolean>(false);
 
   const reportChange = (msg: string) => setLastChangeNote(msg);
 
@@ -53,32 +57,119 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // Keyboard Shortcuts: Ctrl+Z (Undo), Ctrl+Y (Redo), Delete/Backspace (Delete selected node/wire), Space (Pause/Play)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (simulationEngine.redo()) reportChange('Redid last canvas change.');
+        } else {
+          if (simulationEngine.undo()) reportChange('Undid last canvas change.');
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        if (simulationEngine.redo()) reportChange('Redid last canvas change.');
+        return;
+      }
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedLinkId) {
+          e.preventDefault();
+          simulationEngine.removeLink(selectedLinkId);
+          setSelectedLinkId(null);
+          reportChange('Cut selected wire (Delete key).');
+        } else if (selectedNodeId) {
+          e.preventDefault();
+          simulationEngine.removeNode(selectedNodeId);
+          setSelectedNodeId(null);
+          reportChange('Deleted selected computer sprite (Delete key · Ctrl+Z to undo).');
+        }
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        const next = !simulationEngine.getSnapshot().running;
+        simulationEngine.setRunning(next);
+        reportChange(next ? 'Resumed simulation (Space).' : 'Paused simulation (Space).');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNodeId, selectedLinkId]);
+
   const selectedNode = snapshot.nodes.find((n) => n.id === selectedNodeId) ?? null;
 
-  const handleSaveLayout = async () => {
-    const positions: Record<string, { x: number; y: number }> = {};
-    for (const n of snapshot.nodes) positions[n.id] = { x: n.x, y: n.y };
+  const handleSaveBlueprint = async () => {
+    const blueprint = simulationEngine.exportBlueprint();
+    try {
+      localStorage.setItem('lsslsi_blueprint_v3', JSON.stringify(blueprint));
+    } catch {
+      // ignore quota
+    }
     try {
       const res = await fetch('/api/layouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ positions, stats: snapshot.stats }),
+        body: JSON.stringify({ blueprint, stats: snapshot.stats }),
       });
       setSaveNotice(res.ok ? 'Saved!' : 'Local!');
+      reportChange(`Saved full v3 blueprint (${blueprint.nodes.length} parts, ${blueprint.links.length} wires)!`);
     } catch {
-      localStorage.setItem('lsslsi_layout', JSON.stringify(positions));
       setSaveNotice('Local!');
+      reportChange(`Saved full v3 blueprint locally (${blueprint.nodes.length} parts, ${blueprint.links.length} wires)!`);
     }
     window.setTimeout(() => setSaveNotice(null), 1800);
   };
 
+  const handleLoadBlueprint = async () => {
+    let loaded: BlueprintData | null = null;
+    try {
+      const res = await fetch('/api/layouts');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.blueprint?.nodes) loaded = data.blueprint;
+      }
+    } catch {
+      // fallback to localStorage
+    }
+    if (!loaded) {
+      try {
+        const raw = localStorage.getItem('lsslsi_blueprint_v3');
+        if (raw) loaded = JSON.parse(raw);
+      } catch {
+        // ignore
+      }
+    }
+    if (loaded) {
+      simulationEngine.importBlueprint(loaded);
+      setSelectedNodeId(loaded.nodes[0]?.id ?? null);
+      reportChange(`Loaded saved blueprint (${loaded.nodes.length} parts, ${loaded.links.length} wires)!`);
+    } else {
+      reportChange('No saved blueprint found yet — build something and click Save first!');
+    }
+  };
+
   const handleSetMode = (mode: AppMode) => {
     simulationEngine.setMode(mode);
-    setSelectedNodeId(mode === 'v2_builder' ? 'client-1' : 'sqlite-primary');
+    setSelectedLinkId(null);
+    setSelectedNodeId(mode === 'v1_scenarios' ? 'sqlite-primary' : 'client-1');
     reportChange(
-      mode === 'v2_builder'
-        ? 'Switched to v2 Blank Builder! Drag parts from the left Toolbox and wire OUT → IN dots freely.'
-        : 'Switched to v1 Classic Scenarios (still editable — add parts or cut/add wires anytime!).'
+      mode === 'v3_challenges'
+        ? 'Entered v3 Challenge Mode! Build a backend that meets every SLA goal, then hit Start SLA Wave!'
+        : mode === 'v2_builder'
+        ? 'Switched to v2 Blank Builder! Drag parts, wire typed ports, pan/zoom freely, and test crashes!'
+        : 'Switched to v1 Classic Lab (editable!).'
     );
   };
 
@@ -86,7 +177,7 @@ export const App: React.FC = () => {
     const added = simulationEngine.addNode(kind, x, y);
     setSelectedNodeId(added.id);
     const guide = SPRITE_GUIDES[kind];
-    reportChange(`Added ${added.label} (${guide.baseCostNote}). Click its green OUT dot or wire another node into its blue IN dot!`);
+    reportChange(`Added ${added.label} (${guide.baseCostNote}). Wire its ports to connect it!`);
   };
 
   return (
@@ -95,6 +186,8 @@ export const App: React.FC = () => {
         snapshot={snapshot}
         scenarios={scenarios}
         saveNotice={saveNotice}
+        sfxEnabled={sfxEnabled}
+        zenMode={zenMode}
         onSetMode={handleSetMode}
         onToggleRun={() => {
           const next = !snapshot.running;
@@ -112,17 +205,31 @@ export const App: React.FC = () => {
         }}
         onBurst={() => {
           simulationEngine.sendBurst(8, 'mixed');
-          reportChange('Fired 8x Mixed Burst through your wired backend pipeline.');
+          reportChange('Fired 8x Mixed Burst through your wired backend!');
         }}
         onReset={() => {
           simulationEngine.resetSimulation();
-          reportChange('Reset field, incidents, counters, and both real WASM SQLite databases.');
+          reportChange('Reset current mode, incidents, latency percentiles, and all isolated WASM SQLite DBs.');
         }}
-        onSaveLayout={handleSaveLayout}
+        onSaveBlueprint={handleSaveBlueprint}
+        onLoadBlueprint={handleLoadBlueprint}
+        onUndo={() => {
+          if (simulationEngine.undo()) reportChange('Undid last canvas edit (Ctrl+Z).');
+        }}
+        onRedo={() => {
+          if (simulationEngine.redo()) reportChange('Redid last canvas edit (Ctrl+Y).');
+        }}
+        onToggleSfx={() => {
+          const next = !sfxEnabled;
+          setSfxEnabled(next);
+          soundEngine.setEnabled(next);
+          reportChange(next ? 'Retro 8-bit SFX enabled.' : 'Retro SFX muted.');
+        }}
+        onToggleZen={() => setZenMode((z) => !z)}
       />
 
       <main className="workspace-main">
-        <PartsToolbox onAddNode={(kind) => handleAddNode(kind)} defaultOpen={true} />
+        {!zenMode && <PartsToolbox onAddNode={(kind) => handleAddNode(kind)} defaultOpen={true} />}
 
         <div className="field-wrapper">
           <FieldCanvas
@@ -130,78 +237,93 @@ export const App: React.FC = () => {
             nodes={snapshot.nodes}
             links={snapshot.links}
             packets={snapshot.packets}
+            popups={snapshot.popups}
             incidents={snapshot.incidents}
+            challengeState={snapshot.challengeState}
+            completedChallenges={snapshot.completedChallenges}
             selectedNodeId={selectedNodeId}
+            selectedLinkId={selectedLinkId}
             activeScenario={snapshot.activeScenario}
-            simTimeMs={snapshot.simTimeMs}
             onSelectNode={(id) => setSelectedNodeId(id)}
-            onMoveNode={(id, x, y) => simulationEngine.moveNode(id, x, y)}
+            onSelectLink={(id) => setSelectedLinkId(id)}
+            onMoveNode={(id, x, y, snap) => simulationEngine.moveNode(id, x, y, snap)}
+            onNodeMoveStart={() => simulationEngine.pushHistory()}
             onDropNewNode={(kind, x, y) => handleAddNode(kind, x, y)}
             onRemoveNode={(id) => {
               simulationEngine.removeNode(id);
               if (selectedNodeId === id) setSelectedNodeId(null);
             }}
-            onAddLink={(fromId, toId) => {
-              const res = simulationEngine.addLink(fromId, toId);
+            onAddLink={(fromId, toId, fromPort: PortName) => {
+              const res = simulationEngine.addLink(fromId, toId, fromPort);
               if (res.ok) {
                 const f = snapshot.nodes.find((n) => n.id === fromId)?.label ?? fromId;
                 const t = snapshot.nodes.find((n) => n.id === toId)?.label ?? toId;
-                reportChange(`Wired ${f} → ${t}! Fire traffic to test how packets flow (or crash!) across this connection.`);
+                reportChange(`Wired ${f} [${fromPort.toUpperCase()}] → ${t}!`);
               } else if (res.reason) {
                 reportChange(res.reason);
               }
             }}
             onRemoveLink={(linkId) => {
               simulationEngine.removeLink(linkId);
-              reportChange('Cut wire — traffic will no longer flow along that connection.');
+              if (selectedLinkId === linkId) setSelectedLinkId(null);
+              reportChange('Cut wire.');
             }}
             onClearCanvas={() => {
               simulationEngine.clearCanvas();
               setSelectedNodeId(null);
-              reportChange('Cleared the entire canvas! Drag parts from the left Toolbox to build from scratch.');
+              setSelectedLinkId(null);
+              reportChange('Cleared canvas (Ctrl+Z to undo).');
             }}
             onClearIncidents={() => simulationEngine.clearIncidents()}
             onQuickFire={(type) => {
               simulationEngine.sendRequest({ type });
-              reportChange(`Fired ${type.toUpperCase()} request from Client along your wired pipeline.`);
+              reportChange(`Fired ${type.toUpperCase()} request along your wired pipeline.`);
             }}
+            onSelectChallenge={(id) => {
+              simulationEngine.selectChallenge(id);
+              setSelectedNodeId('client-1');
+            }}
+            onStartChallengeWave={() => simulationEngine.startChallengeWave()}
+            onStopChallengeWave={() => simulationEngine.stopChallengeWave()}
           />
         </div>
 
-        <SpriteInspector
-          node={selectedNode}
-          snapshot={snapshot}
-          lastChangeNote={lastChangeNote}
-          onReportChange={reportChange}
-          onSelectNode={(id) => setSelectedNodeId(id)}
-          onClose={() => setSelectedNodeId(null)}
-          onToggleEnabled={(id) => simulationEngine.toggleNodeEnabled(id)}
-          onRemoveNode={(id) => {
-            simulationEngine.removeNode(id);
-            if (selectedNodeId === id) setSelectedNodeId(null);
-          }}
-          onRemoveLink={(id) => simulationEngine.removeLink(id)}
-          onUpdateNode={(id, fn) => simulationEngine.updateNodeConfig(id, fn)}
-          onSendRequest={(opts) => simulationEngine.sendRequest(opts)}
-          onSendBurst={(cnt, mode) => simulationEngine.sendBurst(cnt, mode)}
-          onSetAutoRps={(rps) => simulationEngine.setAutoTrafficRps(rps)}
-          onSetReadRatio={(r) => simulationEngine.setReadWriteRatio(r)}
-          onSetExpressBridge={(use) => simulationEngine.setUseExpressBridge(use)}
-          onFlushCache={(id) => simulationEngine.flushCache(id)}
-          onForceServerlessState={(id, st) => simulationEngine.forceServerlessState(id, st)}
-          onAddServerless={() => {
-            const added = simulationEngine.addServerlessWorker();
-            setSelectedNodeId(added.id);
-          }}
-          onReplayDlq={(id) => simulationEngine.replayDlq(id)}
-          onTriggerCheckpoint={(id) => simulationEngine.triggerWalCheckpoint(id)}
-          onTogglePartition={(id) => simulationEngine.toggleReplicaPartition(id)}
-          onTriggerCron={(id) => simulationEngine.triggerCronNow(id)}
-          onRunSql={(target, sql) => simulationEngine.runDirectSql(target, sql)}
-        />
+        {!zenMode && (
+          <SpriteInspector
+            node={selectedNode}
+            snapshot={snapshot}
+            lastChangeNote={lastChangeNote}
+            onReportChange={reportChange}
+            onSelectNode={(id) => setSelectedNodeId(id)}
+            onClose={() => setSelectedNodeId(null)}
+            onToggleEnabled={(id) => simulationEngine.toggleNodeEnabled(id)}
+            onRemoveNode={(id) => {
+              simulationEngine.removeNode(id);
+              if (selectedNodeId === id) setSelectedNodeId(null);
+            }}
+            onRemoveLink={(id) => simulationEngine.removeLink(id)}
+            onUpdateNode={(id, fn) => simulationEngine.updateNodeConfig(id, fn)}
+            onSendRequest={(opts) => simulationEngine.sendRequest(opts)}
+            onSendBurst={(cnt, mode) => simulationEngine.sendBurst(cnt, mode)}
+            onSetAutoRps={(rps) => simulationEngine.setAutoTrafficRps(rps)}
+            onSetReadRatio={(r) => simulationEngine.setReadWriteRatio(r)}
+            onSetExpressBridge={(use) => simulationEngine.setUseExpressBridge(use)}
+            onFlushCache={(id) => simulationEngine.flushCache(id)}
+            onForceServerlessState={(id, st) => simulationEngine.forceServerlessState(id, st)}
+            onAddServerless={() => {
+              const added = simulationEngine.addServerlessWorker();
+              setSelectedNodeId(added.id);
+            }}
+            onReplayDlq={(id) => simulationEngine.replayDlq(id)}
+            onTriggerCheckpoint={(id) => simulationEngine.triggerWalCheckpoint(id)}
+            onTogglePartition={(id) => simulationEngine.toggleReplicaPartition(id)}
+            onTriggerCron={(id) => simulationEngine.triggerCronNow(id)}
+            onRunSql={(nodeId, sql) => simulationEngine.runDirectSql(nodeId, sql)}
+          />
+        )}
       </main>
 
-      <EventTicker snapshot={snapshot} onSelectNode={(id) => setSelectedNodeId(id)} />
+      {!zenMode && <EventTicker snapshot={snapshot} onSelectNode={(id) => setSelectedNodeId(id)} />}
     </div>
   );
 };

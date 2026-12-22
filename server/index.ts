@@ -8,7 +8,7 @@ import { SERVER_SCENARIOS } from './scenarios.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dataDir = path.join(rootDir, 'server', 'data');
-const layoutFile = path.join(dataDir, 'layout.json');
+const layoutFile = path.join(dataDir, 'blueprint-v3.json');
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -46,20 +46,20 @@ app.get('/api/layouts', (_req, res) => {
       return;
     }
   } catch (err) {
-    console.warn('[express] Failed reading saved layout:', err);
+    console.warn('[express] Failed reading saved blueprint:', err);
   }
-  res.json({ positions: {}, savedAt: null });
+  res.json({ blueprint: null, savedAt: null });
 });
 
 app.post('/api/layouts', (req, res) => {
-  const { positions, stats } = req.body ?? {};
-  if (!positions || typeof positions !== 'object') {
-    res.status(400).json({ error: 'positions object is required' });
+  const { blueprint, stats } = req.body ?? {};
+  if (!blueprint || !Array.isArray(blueprint.nodes) || !Array.isArray(blueprint.links)) {
+    res.status(400).json({ error: 'Valid v3 blueprint (nodes + links) is required' });
     return;
   }
 
-  const payload: SavedLayoutPayload = {
-    positions,
+  const payload = {
+    blueprint,
     stats,
     savedAt: new Date().toISOString(),
   };
@@ -73,7 +73,7 @@ app.post('/api/layouts', (req, res) => {
     }
     res.json({ ok: true, savedAt: payload.savedAt });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save layout' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save blueprint' });
   }
 });
 
