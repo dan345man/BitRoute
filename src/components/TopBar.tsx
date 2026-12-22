@@ -71,7 +71,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Database size={11} /> {snapshot.sqliteReady ? 'SQLite WASM' : 'Loading DB'}
           </span>
           <span className={`status-pill ${snapshot.expressOnline ? 'pill-ok' : 'pill-muted'}`}>
-            <Server size={11} /> {snapshot.expressOnline ? 'Express :3001' : 'Browser Only'}
+            <Server size={11} /> {snapshot.expressOnline ? 'Express API' : 'Browser Only'}
           </span>
         </div>
 

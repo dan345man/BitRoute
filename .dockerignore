@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-server
+server/data
+.git
+.gitignore
+*.log
+.env
+.env.*

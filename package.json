@@ -4,6 +4,9 @@
   "private": true,
   "description": "Live Serverless SQLite Live Simulation Illustration (LSSLSI) — interactive pixel-art backend concepts & real in-browser SQLite WASM simulation",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "postinstall": "node scripts/copy-wasm.mjs",
     "dev": "concurrently -n CLIENT,SERVER -c cyan,green \"vite\" \"tsx watch server/index.ts\"",

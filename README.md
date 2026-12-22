@@ -66,3 +66,16 @@ npm start
 ```
 
 Open `http://localhost:5173` in dev mode (or `http://127.0.0.1:3001` in production mode).
+
+---
+
+## Deploying to Northflank
+
+This repo is pre-configured for **Northflank** with a multi-stage `Dockerfile`, `0.0.0.0` binding, `PORT` env support, graceful `SIGTERM` shutdown, and a built-in `/api/health` endpoint:
+
+1. In Northflank, click **Create New → Service → Combined Service** (Build + Deploy from Git).
+2. Connect GitHub repository `dan345man/Simulate-Backend` (branch: `main`).
+3. Under **Build Options**, choose **Dockerfile** (uses `/Dockerfile` automatically).
+4. Under **Networking / Ports**, expose port **`3001`** (`HTTP`) with **Publicly expose this port** enabled.
+5. *(Optional)* Under **Health Checks**, set an HTTP readiness/liveness probe to path **`/api/health`** on port **`3001`**.
+6. Click **Create Service** — Express serves both the compiled React + SQLite WASM frontend and all `/api/*` endpoints from the same URL!

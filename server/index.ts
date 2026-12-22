@@ -12,6 +12,7 @@ const layoutFile = path.join(dataDir, 'layout.json');
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
+const HOST = process.env.HOST ?? '0.0.0.0';
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
@@ -99,13 +100,29 @@ app.get('/api/telemetry', (_req, res) => {
 // Serve built Vite frontend in production mode
 const distDir = path.join(rootDir, 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.wasm')) {
+          res.setHeader('Content-Type', 'application/wasm');
+        }
+      },
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
 
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`[LSSLSI Express] Listening on http://127.0.0.1:${PORT}`);
+const server = app.listen(PORT, HOST, () => {
+  console.log(`[LSSLSI Express] Listening on http://${HOST}:${PORT}`);
 });
+
+const shutdown = (signal: string) => {
+  console.log(`[LSSLSI Express] Received ${signal}, shutting down gracefully...`);
+  server.close(() => process.exit(0));
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
