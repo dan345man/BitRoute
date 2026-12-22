@@ -1,11 +1,12 @@
-import React from 'react';
-import type { ScenarioPreset, SimulationSnapshot } from '../types/simulation';
-import { Play, Pause, RotateCcw, Zap, Save, Cpu, Database, Server } from 'lucide-react';
+import React, { useState } from 'react';
+import type { AppMode, ScenarioPreset, SimulationSnapshot } from '../types/simulation';
+import { Play, Pause, RotateCcw, Zap, Save, Cpu, Database, Server, DollarSign, Layers, Wrench } from 'lucide-react';
 
 interface TopBarProps {
   snapshot: SimulationSnapshot;
   scenarios: ScenarioPreset[];
   saveNotice: string | null;
+  onSetMode: (mode: AppMode) => void;
   onToggleRun: () => void;
   onSetSpeed: (speed: number) => void;
   onSelectScenario: (id: string) => void;
@@ -18,6 +19,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   snapshot,
   scenarios,
   saveNotice,
+  onSetMode,
   onToggleRun,
   onSetSpeed,
   onSelectScenario,
@@ -25,7 +27,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onReset,
   onSaveLayout,
 }) => {
-  const currentScenario = scenarios.find((s) => s.id === snapshot.activeScenario) ?? scenarios[0];
+  const [showCostBreakdown, setShowCostBreakdown] = useState(false);
 
   return (
     <header className="topbar">
@@ -34,44 +36,110 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Cpu size={16} />
           <div>
             <div className="pixel-heading text-xs leading-none">LSSLSI</div>
-            <div className="text-[10px] opacity-75 leading-tight">Serverless SQLite Sim</div>
+            <div className="text-[10px] opacity-75 leading-tight">Backend Builder</div>
           </div>
         </div>
 
-        {/* Scenario Switcher */}
-        <div className="scenario-picker">
-          <label htmlFor="scenario-select" className="text-[10px] font-bold opacity-70 uppercase">
-            Scenario:
-          </label>
-          <select
-            id="scenario-select"
-            value={snapshot.activeScenario}
-            onChange={(e) => onSelectScenario(e.target.value)}
-            className="pixel-select"
+        {/* v1 Classic Scenarios vs v2 Blank Builder Mode Switcher */}
+        <div className="mode-switcher">
+          <button
+            type="button"
+            className={`mode-btn ${snapshot.mode === 'v1_scenarios' ? 'mode-active' : ''}`}
+            onClick={() => onSetMode('v1_scenarios')}
+            title="v1 Classic Scenarios (now also editable with toolbox & wiring!)"
           >
-            {scenarios.map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                [{sc.badge}] {sc.name}
-              </option>
-            ))}
-          </select>
+            <Layers size={12} />
+            <span>v1 Scenarios</span>
+          </button>
+          <button
+            type="button"
+            className={`mode-btn ${snapshot.mode === 'v2_builder' ? 'mode-active-v2' : ''}`}
+            onClick={() => onSetMode('v2_builder')}
+            title="v2 Blank Canvas: build & wire your own backend from scratch"
+          >
+            <Wrench size={12} />
+            <span>v2 Blank Builder</span>
+          </button>
         </div>
 
-        {currentScenario && (
-          <div className="scenario-hint hidden xl:block" title={currentScenario.description}>
-            {currentScenario.stepsHint}
+        {/* Scenario Dropdown (shown in v1 mode) */}
+        {snapshot.mode === 'v1_scenarios' && (
+          <div className="scenario-picker">
+            <select
+              id="scenario-select"
+              value={snapshot.activeScenario}
+              onChange={(e) => onSelectScenario(e.target.value)}
+              className="pixel-select"
+            >
+              {scenarios.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  [{sc.badge}] {sc.name}
+                </option>
+              ))}
+            </select>
           </div>
         )}
       </div>
 
       <div className="topbar-right">
+        {/* Live Cloud Cost Meter */}
+        <div className="relative">
+          <button
+            type="button"
+            className="cost-meter-pill"
+            onClick={() => setShowCostBreakdown((v) => !v)}
+            title="Click for per-part monthly cloud cost breakdown"
+          >
+            <DollarSign size={12} />
+            <span>${snapshot.cloudCost.totalMonthlyUsd.toFixed(2)}/mo</span>
+          </button>
+
+          {showCostBreakdown && (
+            <div className="cost-popover">
+              <div className="flex items-center justify-between mb-2">
+                <span className="pixel-heading text-[10px]">EST. CLOUD BILL / MONTH</span>
+                <button type="button" className="pixel-btn pixel-btn-xs" onClick={() => setShowCostBreakdown(false)}>
+                  ×
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 mb-2 text-[11px]">
+                <div className="stat-mini-card">
+                  <div className="text-[9px] opacity-65">FIXED BASE</div>
+                  <div className="font-bold">${snapshot.cloudCost.fixedMonthlyUsd.toFixed(2)}</div>
+                </div>
+                <div className="stat-mini-card">
+                  <div className="text-[9px] opacity-65">LIVE USAGE</div>
+                  <div className="font-bold text-emerald-700">${snapshot.cloudCost.usageMonthlyUsd.toFixed(2)}</div>
+                </div>
+              </div>
+              <div className="space-y-1 max-h-48 overflow-auto">
+                {snapshot.cloudCost.items.map((item) => (
+                  <div key={item.nodeId} className="flex items-center justify-between text-[10.5px] py-0.5 border-b border-slate-200">
+                    <div>
+                      <div className="font-bold">{item.label}</div>
+                      <div className="text-[9px] opacity-65">{item.note}</div>
+                    </div>
+                    <div className="font-bold">${item.totalUsd.toFixed(2)}</div>
+                  </div>
+                ))}
+                {snapshot.cloudCost.items.length === 0 && (
+                  <div className="text-[11px] opacity-65 italic">No billable services active yet ($0/mo).</div>
+                )}
+              </div>
+              <div className="text-[9.5px] opacity-70 mt-2 leading-snug">
+                Tip: Sleeping Serverless workers cost $0 fixed, while Always-On Servers bill $28–$112/mo even when idle.
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Status Pills */}
-        <div className="hidden lg:flex items-center gap-1.5 mr-1">
+        <div className="hidden xl:flex items-center gap-1.5">
           <span className={`status-pill ${snapshot.sqliteReady ? 'pill-ok' : 'pill-warn'}`}>
-            <Database size={11} /> {snapshot.sqliteReady ? 'SQLite WASM' : 'Loading DB'}
+            <Database size={11} /> {snapshot.sqliteReady ? 'SQLite' : 'DB...'}
           </span>
           <span className={`status-pill ${snapshot.expressOnline ? 'pill-ok' : 'pill-muted'}`}>
-            <Server size={11} /> {snapshot.expressOnline ? 'Express API' : 'Browser Only'}
+            <Server size={11} /> {snapshot.expressOnline ? 'Express' : 'Local'}
           </span>
         </div>
 
@@ -107,13 +175,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="pixel-btn pixel-btn-sm"
           onClick={onSaveLayout}
-          title="Save field layout to Express backend"
+          title="Save layout positions"
         >
           <Save size={13} />
           <span>{saveNotice ?? 'Save'}</span>
         </button>
 
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset simulation & SQLite DBs">
+        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset current mode & SQLite DBs">
           <RotateCcw size={13} />
         </button>
       </div>

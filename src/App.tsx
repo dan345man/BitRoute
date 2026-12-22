@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { sqliteEngine } from './engine/sqliteEngine';
 import { DEFAULT_SCENARIOS, simulationEngine } from './engine/simulationEngine';
-import { SCENARIO_GUIDES } from './data/explanations';
-import type { ScenarioPreset, SimulationSnapshot } from './types/simulation';
+import { SCENARIO_GUIDES, SPRITE_GUIDES } from './data/explanations';
+import type { AppMode, NodeKind, ScenarioPreset, SimulationSnapshot } from './types/simulation';
 import { TopBar } from './components/TopBar';
+import { PartsToolbox } from './components/PartsToolbox';
 import { FieldCanvas } from './components/FieldCanvas';
 import { SpriteInspector } from './components/SpriteInspector';
 import { EventTicker } from './components/EventTicker';
@@ -15,46 +16,27 @@ export const App: React.FC = () => {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [lastChangeNote, setLastChangeNote] = useState<string | null>(null);
 
-  const reportChange = (msg: string) => {
-    setLastChangeNote(msg);
-  };
+  const reportChange = (msg: string) => setLastChangeNote(msg);
 
-  // Initialize real in-browser SQLite WASM + subscribe to simulation state
   useEffect(() => {
     const unsub = simulationEngine.subscribe(setSnapshot);
 
     sqliteEngine
       .init()
-      .then(() => {
-        setSnapshot(simulationEngine.getSnapshot());
-      })
-      .catch((err) => {
-        console.error('SQLite WASM failed to initialize:', err);
-      });
+      .then(() => setSnapshot(simulationEngine.getSnapshot()))
+      .catch((err) => console.error('SQLite WASM init failed:', err));
 
-    // Probe Express.js backend (:3001 via Vite proxy /api)
     fetch('/api/health')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(() => {
         simulationEngine.setExpressOnline(true);
-        return Promise.all([
-          fetch('/api/scenarios').then((r) => (r.ok ? r.json() : null)),
-          fetch('/api/layouts').then((r) => (r.ok ? r.json() : null)),
-        ]);
+        return fetch('/api/scenarios').then((r) => (r.ok ? r.json() : null));
       })
-      .then(([scData, layoutData]) => {
-        if (scData?.scenarios?.length) {
-          setScenarios(scData.scenarios);
-        }
-        if (layoutData?.positions && Object.keys(layoutData.positions).length > 0) {
-          simulationEngine.applyNodePositions(layoutData.positions);
-        }
+      .then((scData) => {
+        if (scData?.scenarios?.length) setScenarios(scData.scenarios);
       })
-      .catch(() => {
-        simulationEngine.setExpressOnline(false);
-      });
+      .catch(() => simulationEngine.setExpressOnline(false));
 
-    // Real-time simulation animation loop
     let rafId = 0;
     let lastTime = performance.now();
     const loop = (now: number) => {
@@ -75,26 +57,36 @@ export const App: React.FC = () => {
 
   const handleSaveLayout = async () => {
     const positions: Record<string, { x: number; y: number }> = {};
-    for (const n of snapshot.nodes) {
-      positions[n.id] = { x: n.x, y: n.y };
-    }
+    for (const n of snapshot.nodes) positions[n.id] = { x: n.x, y: n.y };
     try {
       const res = await fetch('/api/layouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ positions, stats: snapshot.stats }),
       });
-      if (res.ok) {
-        setSaveNotice('Saved!');
-      } else {
-        localStorage.setItem('lsslsi_layout', JSON.stringify(positions));
-        setSaveNotice('Local!');
-      }
+      setSaveNotice(res.ok ? 'Saved!' : 'Local!');
     } catch {
       localStorage.setItem('lsslsi_layout', JSON.stringify(positions));
       setSaveNotice('Local!');
     }
     window.setTimeout(() => setSaveNotice(null), 1800);
+  };
+
+  const handleSetMode = (mode: AppMode) => {
+    simulationEngine.setMode(mode);
+    setSelectedNodeId(mode === 'v2_builder' ? 'client-1' : 'sqlite-primary');
+    reportChange(
+      mode === 'v2_builder'
+        ? 'Switched to v2 Blank Builder! Drag parts from the left Toolbox and wire OUT → IN dots freely.'
+        : 'Switched to v1 Classic Scenarios (still editable — add parts or cut/add wires anytime!).'
+    );
+  };
+
+  const handleAddNode = (kind: NodeKind, x?: number, y?: number) => {
+    const added = simulationEngine.addNode(kind, x, y);
+    setSelectedNodeId(added.id);
+    const guide = SPRITE_GUIDES[kind];
+    reportChange(`Added ${added.label} (${guide.baseCostNote}). Click its green OUT dot or wire another node into its blue IN dot!`);
   };
 
   return (
@@ -103,68 +95,75 @@ export const App: React.FC = () => {
         snapshot={snapshot}
         scenarios={scenarios}
         saveNotice={saveNotice}
+        onSetMode={handleSetMode}
         onToggleRun={() => {
           const next = !snapshot.running;
           simulationEngine.setRunning(next);
-          reportChange(
-            next
-              ? 'Resumed simulation clock: packets, TTL timers, token refills, and worker lifecycles are running.'
-              : 'Paused simulation clock: all packets and timers are frozen so you can inspect state step-by-step.'
-          );
+          reportChange(next ? 'Resumed simulation clock.' : 'Paused simulation clock.');
         }}
         onSetSpeed={(sp) => {
           simulationEngine.setSpeed(sp);
-          reportChange(
-            `Simulation speed set to ${sp}x — slows down or speeds up packet flight, cold-start boots, TTL countdowns, and WAL syncs.`
-          );
+          reportChange(`Simulation speed set to ${sp}x.`);
         }}
         onSelectScenario={(id) => {
           simulationEngine.loadScenario(id);
           const sc = SCENARIO_GUIDES[id];
-          if (sc) {
-            reportChange(`Loaded "${sc.title}": ${sc.whatChangesAutomatically}`);
-          }
+          if (sc) reportChange(`Loaded "${sc.title}": ${sc.whatChangesAutomatically}`);
         }}
         onBurst={() => {
           simulationEngine.sendBurst(8, 'mixed');
-          reportChange(
-            'Fired 8x Mixed Burst: sends reads, writes, and async jobs rapidly to test rate limiting, caching, cold starts, and WAL sync.'
-          );
+          reportChange('Fired 8x Mixed Burst through your wired backend pipeline.');
         }}
         onReset={() => {
           simulationEngine.resetSimulation();
-          reportChange('Reset all sprites, counters, queues, cache entries, and both real SQLite WASM databases back to fresh seed data.');
+          reportChange('Reset field, incidents, counters, and both real WASM SQLite databases.');
         }}
         onSaveLayout={handleSaveLayout}
       />
 
       <main className="workspace-main">
+        <PartsToolbox onAddNode={(kind) => handleAddNode(kind)} defaultOpen={true} />
+
         <div className="field-wrapper">
           <FieldCanvas
+            mode={snapshot.mode}
             nodes={snapshot.nodes}
             links={snapshot.links}
             packets={snapshot.packets}
+            incidents={snapshot.incidents}
             selectedNodeId={selectedNodeId}
             activeScenario={snapshot.activeScenario}
             simTimeMs={snapshot.simTimeMs}
             onSelectNode={(id) => setSelectedNodeId(id)}
             onMoveNode={(id, x, y) => simulationEngine.moveNode(id, x, y)}
-            onAddServerless={() => {
-              const added = simulationEngine.addServerlessWorker();
-              if (added) {
-                setSelectedNodeId(added.id);
-                reportChange(`Added ${added.label}: horizontal scale-out gives Load Balancer another serverless container to share traffic.`);
+            onDropNewNode={(kind, x, y) => handleAddNode(kind, x, y)}
+            onRemoveNode={(id) => {
+              simulationEngine.removeNode(id);
+              if (selectedNodeId === id) setSelectedNodeId(null);
+            }}
+            onAddLink={(fromId, toId) => {
+              const res = simulationEngine.addLink(fromId, toId);
+              if (res.ok) {
+                const f = snapshot.nodes.find((n) => n.id === fromId)?.label ?? fromId;
+                const t = snapshot.nodes.find((n) => n.id === toId)?.label ?? toId;
+                reportChange(`Wired ${f} → ${t}! Fire traffic to test how packets flow (or crash!) across this connection.`);
+              } else if (res.reason) {
+                reportChange(res.reason);
               }
             }}
+            onRemoveLink={(linkId) => {
+              simulationEngine.removeLink(linkId);
+              reportChange('Cut wire — traffic will no longer flow along that connection.');
+            }}
+            onClearCanvas={() => {
+              simulationEngine.clearCanvas();
+              setSelectedNodeId(null);
+              reportChange('Cleared the entire canvas! Drag parts from the left Toolbox to build from scratch.');
+            }}
+            onClearIncidents={() => simulationEngine.clearIncidents()}
             onQuickFire={(type) => {
               simulationEngine.sendRequest({ type });
-              if (type === 'read') {
-                reportChange('Fired GET Read: checks Edge Cache first (fast ~6ms hit); on miss, runs Serverless → SQLite Edge Replica.');
-              } else if (type === 'write') {
-                reportChange('Fired POST Write: inserts a real row in SQLite Primary, invalidates Edge Cache, and streams a WAL frame to Replica.');
-              } else {
-                reportChange('Fired Async Job: replies 202 immediately from Async Queue and flushes the SQLite insert in the background.');
-              }
+              reportChange(`Fired ${type.toUpperCase()} request from Client along your wired pipeline.`);
             }}
           />
         </div>
@@ -177,25 +176,27 @@ export const App: React.FC = () => {
           onSelectNode={(id) => setSelectedNodeId(id)}
           onClose={() => setSelectedNodeId(null)}
           onToggleEnabled={(id) => simulationEngine.toggleNodeEnabled(id)}
+          onRemoveNode={(id) => {
+            simulationEngine.removeNode(id);
+            if (selectedNodeId === id) setSelectedNodeId(null);
+          }}
+          onRemoveLink={(id) => simulationEngine.removeLink(id)}
           onUpdateNode={(id, fn) => simulationEngine.updateNodeConfig(id, fn)}
           onSendRequest={(opts) => simulationEngine.sendRequest(opts)}
           onSendBurst={(cnt, mode) => simulationEngine.sendBurst(cnt, mode)}
           onSetAutoRps={(rps) => simulationEngine.setAutoTrafficRps(rps)}
           onSetReadRatio={(r) => simulationEngine.setReadWriteRatio(r)}
           onSetExpressBridge={(use) => simulationEngine.setUseExpressBridge(use)}
-          onFlushCache={() => simulationEngine.flushCache()}
+          onFlushCache={(id) => simulationEngine.flushCache(id)}
           onForceServerlessState={(id, st) => simulationEngine.forceServerlessState(id, st)}
           onAddServerless={() => {
             const added = simulationEngine.addServerlessWorker();
-            if (added) setSelectedNodeId(added.id);
+            setSelectedNodeId(added.id);
           }}
-          onRemoveServerless={(id) => {
-            simulationEngine.removeServerlessWorker(id);
-            if (selectedNodeId === id) setSelectedNodeId('lb-1');
-          }}
-          onReplayDlq={() => simulationEngine.replayDlq()}
-          onTriggerCheckpoint={() => simulationEngine.triggerWalCheckpoint()}
-          onTogglePartition={() => simulationEngine.toggleReplicaPartition()}
+          onReplayDlq={(id) => simulationEngine.replayDlq(id)}
+          onTriggerCheckpoint={(id) => simulationEngine.triggerWalCheckpoint(id)}
+          onTogglePartition={(id) => simulationEngine.toggleReplicaPartition(id)}
+          onTriggerCron={(id) => simulationEngine.triggerCronNow(id)}
           onRunSql={(target, sql) => simulationEngine.runDirectSql(target, sql)}
         />
       </main>

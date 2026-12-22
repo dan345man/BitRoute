@@ -23,6 +23,10 @@ import {
   Sparkles,
   ArrowRight,
   BookOpen,
+  Scissors,
+  Clock,
+  ShieldCheck,
+  HardDrive,
 } from 'lucide-react';
 
 interface SpriteInspectorProps {
@@ -33,24 +37,28 @@ interface SpriteInspectorProps {
   onSelectNode: (nodeId: string) => void;
   onClose: () => void;
   onToggleEnabled: (nodeId: string) => void;
+  onRemoveNode: (nodeId: string) => void;
+  onRemoveLink: (linkId: string) => void;
   onUpdateNode: (nodeId: string, updater: (node: SpriteNode) => void) => void;
   onSendRequest: (opts: {
-    type: 'read' | 'write' | 'async';
+    type: 'read' | 'write' | 'async' | 'blob';
+    fromNodeId?: string;
     poison?: boolean;
     bypassCache?: boolean;
     preferReplica?: boolean;
+    unauthenticated?: boolean;
   }) => void;
   onSendBurst: (count: number, mode?: 'mixed' | 'writes' | 'reads' | 'async') => void;
   onSetAutoRps: (rps: number) => void;
   onSetReadRatio: (ratio: number) => void;
   onSetExpressBridge: (use: boolean) => void;
-  onFlushCache: () => void;
+  onFlushCache: (nodeId?: string) => void;
   onForceServerlessState: (nodeId: string, state: 'sleeping' | 'warm') => void;
   onAddServerless: () => void;
-  onRemoveServerless: (nodeId: string) => void;
-  onReplayDlq: () => void;
-  onTriggerCheckpoint: () => void;
-  onTogglePartition: () => void;
+  onReplayDlq: (nodeId?: string) => void;
+  onTriggerCheckpoint: (nodeId?: string) => void;
+  onTogglePartition: (nodeId?: string) => void;
+  onTriggerCron: (cronId: string) => void;
   onRunSql: (target: 'primary' | 'replica', sql: string) => SqlQueryResult;
 }
 
@@ -70,6 +78,8 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
   onSelectNode,
   onClose,
   onToggleEnabled,
+  onRemoveNode,
+  onRemoveLink,
   onUpdateNode,
   onSendRequest,
   onSendBurst,
@@ -79,10 +89,10 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
   onFlushCache,
   onForceServerlessState,
   onAddServerless,
-  onRemoveServerless,
   onReplayDlq,
   onTriggerCheckpoint,
   onTogglePartition,
+  onTriggerCron,
   onRunSql,
 }) => {
   const [sqlInput, setSqlInput] = useState(SQL_PRESETS[0].sql);
@@ -116,11 +126,8 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           )}
 
           <div className="inspector-section">
-            <div className="section-label">ACTIVE SCENARIO: {activeGuide.title}</div>
+            <div className="section-label">ACTIVE MODE: {activeGuide.title}</div>
             <p className="text-[11px] leading-relaxed mb-1.5">{activeGuide.whatItDemonstrates}</p>
-            <p className="text-[10px] opacity-80 mb-2">
-              <b>What it changes automatically:</b> {activeGuide.whatChangesAutomatically}
-            </p>
             <ul className="scenario-watch-list">
               {activeGuide.whatToWatch.map((w, i) => (
                 <li key={i}>{w}</li>
@@ -129,29 +136,21 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           </div>
 
           <div className="inspector-section">
-            <div className="section-label">ALL COMPUTER SPRITES (CLICK TO INSPECT)</div>
+            <div className="section-label">ON THE FIELD ({snapshot.nodes.length} PARTS)</div>
             <div className="space-y-1.5">
               {snapshot.nodes.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => onSelectNode(n.id)}
-                  className="sprite-directory-btn"
-                >
+                <button key={n.id} type="button" onClick={() => onSelectNode(n.id)} className="sprite-directory-btn">
                   <div className="flex items-center justify-between font-bold text-[11px]">
                     <span>{n.label}</span>
                     <ArrowRight size={11} />
                   </div>
-                  <div className="text-[10px] opacity-75 text-left leading-snug">
-                    {SPRITE_GUIDES[n.kind].summary}
-                  </div>
+                  <div className="text-[10px] opacity-75 text-left leading-snug">{SPRITE_GUIDES[n.kind].shortDesc}</div>
                 </button>
               ))}
+              {snapshot.nodes.length === 0 && (
+                <div className="text-[11px] opacity-65 italic">Field is empty! Drag parts from the left Toolbox.</div>
+              )}
             </div>
-          </div>
-
-          <div className="text-[10px] opacity-70 text-center">
-            Tip: Hover or click any wire on the field to see what that connection does.
           </div>
         </div>
       </aside>
@@ -175,7 +174,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
     onReportChange(
       res.error
         ? `SQL on ${dbTarget.toUpperCase()} failed: ${res.error}`
-        : `Executed real SQL on ${dbTarget.toUpperCase()} WASM SQLite (${res.rowCount} row(s), ${res.durationMs}ms). Writes on Primary also emit a WAL frame to Edge Replica.`
+        : `Executed real SQL on ${dbTarget.toUpperCase()} WASM SQLite (${res.rowCount} row(s), ${res.durationMs}ms).`
     );
   };
 
@@ -183,44 +182,52 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
     <aside className="inspector-panel">
       {/* Header */}
       <div className="inspector-header">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="inspector-sprite-thumb">
-            <PixelComputerSprite node={node} size={38} />
+            <PixelComputerSprite node={node} size={36} />
           </div>
           <div className="min-w-0">
             <div className="pixel-heading text-xs truncate">{node.label}</div>
-            <div className="text-[11px] opacity-70 truncate">{node.subtitle}</div>
+            <div className="text-[10.5px] opacity-70 truncate">{guide.baseCostNote}</div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {node.kind !== 'client' && (
-            <button
-              type="button"
-              onClick={() => {
-                const nextOn = !node.enabled;
-                onToggleEnabled(node.id);
-                onReportChange(
-                  nextOn
-                    ? `${node.label} is back ONLINE and will accept traffic again.`
-                    : `${node.label} is OFFLINE — incoming requests will fail over to other healthy nodes or return HTTP 503.`
-                );
-              }}
-              className={`pixel-btn pixel-btn-xs ${node.enabled ? 'pixel-btn-emerald' : 'pixel-btn-red'}`}
-              title="Toggle this computer online or offline to test failure handling"
-            >
-              <Power size={12} />
-              <span>{node.enabled ? 'ON' : 'OFF'}</span>
-            </button>
-          )}
-          <button type="button" onClick={onClose} className="pixel-btn pixel-btn-xs" title="Show Simulation Guide">
-            <X size={13} />
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              const nextOn = !node.enabled;
+              onToggleEnabled(node.id);
+              onReportChange(
+                nextOn
+                  ? `${node.label} is back ONLINE.`
+                  : `${node.label} is OFFLINE — traffic fails over or returns 503.`
+              );
+            }}
+            className={`pixel-btn pixel-btn-xs ${node.enabled ? 'pixel-btn-emerald' : 'pixel-btn-red'}`}
+            title="Toggle online/offline"
+          >
+            <Power size={11} />
+            <span>{node.enabled ? 'ON' : 'OFF'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onRemoveNode(node.id);
+              onReportChange(`Deleted ${node.label} and its wires from the field.`);
+            }}
+            className="pixel-btn pixel-btn-xs pixel-btn-red"
+            title="Delete this computer from the field"
+          >
+            <Trash2 size={11} />
+          </button>
+          <button type="button" onClick={onClose} className="pixel-btn pixel-btn-xs" title="Guide">
+            <X size={12} />
           </button>
         </div>
       </div>
 
       {/* Scrollable Body */}
       <div className="inspector-body space-y-3">
-        {/* Live Change Impact Banner */}
         {lastChangeNote && (
           <div className="change-effect-banner">
             <Sparkles size={13} className="flex-shrink-0 mt-0.5" />
@@ -231,22 +238,22 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           </div>
         )}
 
-        {/* Plain-English Sprite Explanation Card */}
+        {/* Plain-English Sprite Explanation */}
         <div className="explain-card">
           <div className="flex items-center gap-1.5 mb-1">
             <HelpCircle size={12} className="text-sky-600" />
-            <span className="pixel-heading text-[10px]">WHAT THIS COMPUTER DOES</span>
+            <span className="pixel-heading text-[10px]">WHAT THIS PART DOES</span>
           </div>
-          <p className="text-[11px] leading-relaxed mb-1.5">{guide.summary}</p>
+          <p className="text-[11px] leading-relaxed mb-1">{guide.summary}</p>
           <div className="text-[10px] opacity-80 leading-snug">
             <b>Analogy:</b> {guide.analogy}
           </div>
-          <div className="text-[10px] opacity-70 mt-1">
+          <div className="text-[10px] opacity-70 mt-0.5">
             <b>Real world:</b> {guide.realWorldExamples}
           </div>
         </div>
 
-        {/* Common metrics strip */}
+        {/* Metrics Strip */}
         <div className="grid grid-cols-3 gap-2">
           <div className="stat-mini-card">
             <div className="text-[10px] opacity-65">HANDLED</div>
@@ -262,80 +269,75 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           </div>
         </div>
 
-        {/* 1. CLIENT INSPECTOR */}
+        {/* 1. CLIENT */}
         {node.kind === 'client' && (
           <div className="space-y-3">
             <div className="inspector-section">
-              <div className="section-label">MANUAL REQUEST TRIGGERS</div>
+              <div className="section-label">FIRE REQUESTS FROM THIS CLIENT</div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
-                  className="pixel-btn pixel-btn-sky pixel-btn-sm"
+                  className="pixel-btn pixel-btn-sky pixel-btn-xs"
                   onClick={() => {
-                    onSendRequest({ type: 'read' });
-                    onReportChange('Sent GET Read: checks Edge Cache first; on miss, routes to Serverless + SQLite Replica and caches the result.');
+                    onSendRequest({ type: 'read', fromNodeId: node.id });
+                    onReportChange('Sent GET Read along your wired pipeline.');
                   }}
                 >
-                  GET Read (Cache)
+                  GET Read
                 </button>
                 <button
-                  className="pixel-btn pixel-btn-teal pixel-btn-sm"
+                  className="pixel-btn pixel-btn-amber pixel-btn-xs"
                   onClick={() => {
-                    onSendRequest({ type: 'read', bypassCache: true });
-                    onReportChange('Sent GET No-Cache: skips Edge Cache completely so it always hits Load Balancer, a Serverless Worker, and SQLite.');
+                    onSendRequest({ type: 'write', fromNodeId: node.id });
+                    onReportChange('Sent POST SQL Write along your wired pipeline.');
                   }}
                 >
-                  GET No-Cache
+                  POST Write
                 </button>
                 <button
-                  className="pixel-btn pixel-btn-amber pixel-btn-sm"
+                  className="pixel-btn pixel-btn-violet pixel-btn-xs"
                   onClick={() => {
-                    onSendRequest({ type: 'write' });
-                    onReportChange('Sent POST SQL Write: bypasses cache, inserts a real row in SQLite Primary, invalidates Edge Cache, and streams a WAL frame to Replica.');
+                    onSendRequest({ type: 'async', fromNodeId: node.id });
+                    onReportChange('Sent Async Job along your wired pipeline.');
                   }}
                 >
-                  POST SQL Write
+                  Async Job
                 </button>
                 <button
-                  className="pixel-btn pixel-btn-violet pixel-btn-sm"
+                  className="pixel-btn pixel-btn-emerald pixel-btn-xs"
                   onClick={() => {
-                    onSendRequest({ type: 'async' });
-                    onReportChange('Sent Async Job: enqueues work in Async Queue and replies 202 immediately while the worker writes to SQLite in the background.');
+                    onSendRequest({ type: 'blob', fromNodeId: node.id });
+                    onReportChange('Sent File Upload (Blob): route to Blob Storage to avoid bloating SQLite!');
                   }}
                 >
-                  POST Async Job
+                  File Upload
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5 mt-1.5">
                 <button
-                  className="pixel-btn pixel-btn-red pixel-btn-sm"
+                  className="pixel-btn pixel-btn-red pixel-btn-xs"
                   onClick={() => {
-                    onSendBurst(10, 'mixed');
-                    onReportChange('Fired 10x Mixed Burst: stresses API Gateway token bucket (watch for 429 drops), wakes sleeping workers, and tests cache hits.');
+                    onSendRequest({ type: 'write', fromNodeId: node.id, unauthenticated: true });
+                    onReportChange('Sent Unauthenticated POST (NO JWT): Auth Verifier blocks with 401; without Auth, it breaches SQLite!');
                   }}
                 >
-                  <Zap size={12} /> 10x Mixed Burst
+                  Unauth POST (Attack)
                 </button>
                 <button
-                  className="pixel-btn pixel-btn-amber pixel-btn-sm"
+                  className="pixel-btn pixel-btn-red pixel-btn-xs"
                   onClick={() => {
-                    onSendBurst(5, 'writes');
-                    onReportChange('Fired 5x Write Storm: sends concurrent INSERTs to SQLite Primary so you can observe write-lock contention & WAL checkpoints.');
+                    onSendBurst(10, 'mixed');
+                    onReportChange('Fired 10x Mixed Burst to stress-test your wired architecture!');
                   }}
                 >
-                  5x Write Storm
+                  <Zap size={11} /> 10x Burst
                 </button>
-              </div>
-              <div className="control-hint">
-                Reads use Cache + Edge Replica; Writes always go to SQLite Primary; Async Jobs go through the FIFO Queue.
               </div>
             </div>
 
-            <div className="inspector-section">
-              <div className="section-label">CONTINUOUS LOAD GENERATOR</div>
+            <div className="inspector-section space-y-2">
+              <div className="section-label">TRAFFIC GENERATOR SETTINGS</div>
               <label className="slider-row">
-                <span>
-                  Auto Traffic: <b>{snapshot.autoTrafficRps.toFixed(1)} req/s</b>
-                </span>
+                <span>Auto Traffic: <b>{snapshot.autoTrafficRps.toFixed(1)} req/s</b></span>
                 <input
                   type="range"
                   min={0}
@@ -345,22 +347,12 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onChange={(e) => {
                     const v = Number(e.target.value);
                     onSetAutoRps(v);
-                    onReportChange(
-                      v === 0
-                        ? 'Stopped automatic traffic generator. Only manual triggers will fire.'
-                        : `Auto-traffic set to ${v.toFixed(1)} req/s — watch whether API Gateway tokens refill fast enough and whether Serverless workers stay Warm.`
-                    );
+                    onReportChange(v === 0 ? 'Stopped continuous auto-traffic.' : `Continuous load set to ${v.toFixed(1)} req/s.`);
                   }}
                 />
               </label>
-              <div className="control-hint">
-                Higher req/s keeps Serverless workers warm, drains Gateway tokens faster, and creates more SQLite lock contention.
-              </div>
-
-              <label className="slider-row mt-2">
-                <span>
-                  Read / Write Split: <b>{Math.round(snapshot.readWriteRatio * 100)}% Reads</b>
-                </span>
+              <label className="slider-row">
+                <span>Read / Write Split: <b>{Math.round(snapshot.readWriteRatio * 100)}% Reads</b></span>
                 <input
                   type="range"
                   min={0}
@@ -370,59 +362,117 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onChange={(e) => {
                     const v = Number(e.target.value);
                     onSetReadRatio(v);
-                    onReportChange(
-                      `Traffic mix set to ${Math.round(v * 100)}% Reads / ${Math.round((1 - v) * 100)}% Writes+Jobs. More reads boost Cache Hits; more writes grow WAL frames.`
-                    );
+                    onReportChange(`Traffic split set to ${Math.round(v * 100)}% Reads.`);
                   }}
                 />
               </label>
+              {node.client && (
+                <label className="slider-row">
+                  <span>Unauthenticated Traffic %: <b>{Math.round(node.client.unauthRate * 100)}%</b></span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.8}
+                    step={0.1}
+                    value={node.client.unauthRate}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      onUpdateNode(node.id, (n) => {
+                        if (n.client) n.client.unauthRate = v;
+                      });
+                      onReportChange(
+                        `${Math.round(v * 100)}% of traffic now arrives with NO valid JWT — wire an Auth / JWT Verifier to block them with 401!`
+                      );
+                    }}
+                  />
+                </label>
+              )}
               <div className="control-hint">
-                Slide right for read-heavy caching workloads; slide left for write-heavy SQLite Primary + WAL sync workloads.
+                Turn up Unauthenticated % to test whether your pipeline stops unauthorized DB writes.
               </div>
-            </div>
-
-            <div className="inspector-section">
-              <div className="section-label">EXPRESS.JS BACKEND BRIDGE</div>
-              <label className="flex items-center justify-between text-xs cursor-pointer">
-                <span>
-                  Route via Express <code>/api/echo</code>
-                </span>
+              <label className="flex items-center justify-between text-xs cursor-pointer pt-1">
+                <span>Express HTTP Bridge (<code>/api/echo</code>)</span>
                 <input
                   type="checkbox"
                   checked={snapshot.useExpressBridge}
                   disabled={!snapshot.expressOnline}
                   onChange={(e) => {
-                    const on = e.target.checked;
-                    onSetExpressBridge(on);
+                    onSetExpressBridge(e.target.checked);
                     onReportChange(
-                      on
-                        ? 'Express Bridge ON: every request now makes a real HTTP POST to Express (:3001 /api/echo) before entering the visual pipeline.'
-                        : 'Express Bridge OFF: requests spawn directly inside the browser simulation with zero network delay.'
+                      e.target.checked
+                        ? 'Express Bridge ON: requests make a real Express HTTP roundtrip first.'
+                        : 'Express Bridge OFF: instant in-browser packet generation.'
                     );
                   }}
                 />
               </label>
-              <div className="control-hint">
-                {snapshot.expressOnline
-                  ? 'When enabled, your browser performs a real Express HTTP roundtrip before spawning each packet.'
-                  : 'Start Express server (`npm run dev`) to enable real HTTP roundtrip bridging.'}
-              </div>
             </div>
           </div>
         )}
 
-        {/* 2. API GATEWAY INSPECTOR */}
+        {/* 2. CRON SCHEDULER */}
+        {node.cron && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">CRON SCHEDULE</div>
+            <label className="slider-row">
+              <span>Run Every: <b>{(node.cron.intervalMs / 1000).toFixed(1)}s</b></span>
+              <input
+                type="range"
+                min={1500}
+                max={12000}
+                step={500}
+                value={node.cron.intervalMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.cron) n.cron.intervalMs = v;
+                    n.subtitle = `Every ${(v / 1000).toFixed(1)}s · Job`;
+                  });
+                  onReportChange(`Cron Scheduler now fires automatically every ${(v / 1000).toFixed(1)} seconds.`);
+                }}
+              />
+            </label>
+            <div className="grid grid-cols-3 gap-1">
+              {(['async', 'write', 'read'] as const).map((jk) => (
+                <button
+                  key={jk}
+                  className={`pixel-btn pixel-btn-xs ${node.cron!.jobKind === jk ? 'pixel-btn-amber' : ''}`}
+                  onClick={() => {
+                    onUpdateNode(node.id, (n) => {
+                      if (n.cron) n.cron.jobKind = jk;
+                    });
+                    onReportChange(`Cron job type changed to ${jk.toUpperCase()}.`);
+                  }}
+                >
+                  {jk.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <button
+              className="pixel-btn pixel-btn-xs pixel-btn-sky w-full"
+              onClick={() => {
+                onTriggerCron(node.id);
+                onReportChange('Manually fired a Cron job down the wired OUT connection.');
+              }}
+            >
+              <Clock size={12} /> Trigger Cron Now
+            </button>
+            <div className="control-hint">
+              Wire Cron OUT → Message Queue or Serverless Worker to run periodic background tasks automatically.
+            </div>
+          </div>
+        )}
+
+        {/* 3. API GATEWAY */}
         {node.gateway && (
           <div className="space-y-3">
             <div className="inspector-section">
               <div className="section-label">LIVE TOKEN BUCKET</div>
-              <div className="flex items-center justify-between text-xs mb-1.5">
-                <span>Available Tokens</span>
-                <span className="font-bold">
-                  {node.gateway.tokens.toFixed(1)} / {node.gateway.maxTokens}
-                </span>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Tokens</span>
+                <b>{node.gateway.tokens.toFixed(1)} / {node.gateway.maxTokens}</b>
               </div>
-              <div className="flex gap-1 flex-wrap mb-2">
+              <div className="flex gap-1 flex-wrap mb-1.5">
                 {Array.from({ length: Math.min(20, node.gateway.maxTokens) }).map((_, i) => (
                   <div
                     key={i}
@@ -432,18 +482,13 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   />
                 ))}
               </div>
-              <div className="text-xs text-red-600 font-semibold">Blocked (HTTP 429): {node.gateway.blockedCount}</div>
-              <div className="control-hint">
-                Every incoming request consumes 1 green token. If 0 tokens remain, the request is rejected immediately with red HTTP 429.
-              </div>
+              <div className="text-xs text-red-600 font-semibold">Blocked (429): {node.gateway.blockedCount}</div>
             </div>
 
             <div className="inspector-section space-y-2">
               <div className="section-label">RATE LIMIT TUNING</div>
               <label className="slider-row">
-                <span>
-                  Bucket Capacity (Burst): <b>{node.gateway.maxTokens}</b>
-                </span>
+                <span>Token Limit (Burst): <b>{node.gateway.maxTokens}</b></span>
                 <input
                   type="range"
                   min={2}
@@ -458,20 +503,12 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                         n.gateway.tokens = Math.min(n.gateway.tokens, v);
                       }
                     });
-                    onReportChange(
-                      `Gateway burst cap set to ${v} tokens — at most ${v} back-to-back requests can pass in a single instant spike before 429 kicks in.`
-                    );
+                    onReportChange(`Gateway burst token limit set to ${v}. Excess spike traffic returns HTTP 429.`);
                   }}
                 />
               </label>
-              <div className="control-hint">
-                Lower this (e.g., 3–5) and fire a Burst to watch the Token Bucket drop excess traffic with 429.
-              </div>
-
               <label className="slider-row">
-                <span>
-                  Refill Rate: <b>{node.gateway.refillPerSec.toFixed(1)} tok/s</b>
-                </span>
+                <span>Refresh / Refill: <b>{node.gateway.refillPerSec.toFixed(1)} tok/s</b></span>
                 <input
                   type="range"
                   min={0.5}
@@ -483,42 +520,75 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                     onUpdateNode(node.id, (n) => {
                       if (n.gateway) n.gateway.refillPerSec = v;
                     });
-                    onReportChange(
-                      `Token refill set to ${v.toFixed(1)}/sec — controls the maximum steady request rate your backend accepts over time.`
-                    );
+                    onReportChange(`Gateway token refresh rate set to ${v.toFixed(1)} tokens/second.`);
                   }}
                 />
               </label>
               <div className="control-hint">
-                Higher refill recovers from traffic spikes faster; lower refill throttles sustained traffic.
+                Lower burst + refresh to protect downstream Servers and SQLite from spikes.
               </div>
             </div>
           </div>
         )}
 
-        {/* 3. EDGE CACHE INSPECTOR */}
+        {/* 4. AUTH / JWT VERIFIER */}
+        {node.auth && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">JWT AUTH GUARD</div>
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
+              <div className="stat-mini-card">
+                <div className="text-[10px] opacity-65">VERIFIED</div>
+                <div className="font-bold text-emerald-600">{node.auth.verifiedCount}</div>
+              </div>
+              <div className="stat-mini-card">
+                <div className="text-[10px] opacity-65">BLOCKED 401</div>
+                <div className="font-bold text-red-600">{node.auth.rejectedCount}</div>
+              </div>
+            </div>
+            <button
+              className={`pixel-btn pixel-btn-xs w-full ${node.auth.requireJwt ? 'pixel-btn-emerald' : 'pixel-btn-red'}`}
+              onClick={() => {
+                const next = !node.auth!.requireJwt;
+                onUpdateNode(node.id, (n) => {
+                  if (n.auth) n.auth.requireJwt = next;
+                });
+                onReportChange(
+                  next
+                    ? 'JWT Enforcement ENABLED: requests missing valid auth tokens are rejected with 401 before reaching SQLite.'
+                    : 'JWT Enforcement DISABLED: Auth Verifier is wide open—unauthenticated writes will breach SQLite Primary!'
+                );
+              }}
+            >
+              <ShieldCheck size={12} /> {node.auth.requireJwt ? 'Require Valid JWT (Strict)' : 'Auth Bypassed (Insecure!)'}
+            </button>
+            <div className="control-hint">
+              Place Auth before Compute/DB, then fire an "Unauth POST (Attack)" from Client to see it block with 401!
+            </div>
+          </div>
+        )}
+
+        {/* 5. EDGE CACHE */}
         {node.cache && (
           <div className="space-y-3">
-            <div className="inspector-section">
-              <div className="section-label">CACHE PERFORMANCE</div>
+            <div className="inspector-section space-y-2">
+              <div className="section-label">CACHE CONTROLS</div>
               {(() => {
                 const tot = node.cache.hits + node.cache.misses;
-                const hitPct = tot === 0 ? 0 : Math.round((node.cache.hits / tot) * 100);
+                const pct = tot === 0 ? 0 : Math.round((node.cache.hits / tot) * 100);
                 return (
-                  <>
+                  <div>
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-emerald-700 font-bold">Hits: {node.cache.hits}</span>
                       <span className="text-amber-700 font-bold">Misses: {node.cache.misses}</span>
-                      <span className="font-bold">{hitPct}%</span>
+                      <b>{pct}%</b>
                     </div>
                     <div className="w-full h-3 bg-slate-200 border border-slate-900 overflow-hidden">
-                      <div className="h-full bg-emerald-500" style={{ width: `${hitPct}%` }} />
+                      <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
                     </div>
-                  </>
+                  </div>
                 );
               })()}
-
-              <div className="flex items-center gap-2 mt-2.5">
+              <div className="flex gap-1.5">
                 <button
                   className={`pixel-btn pixel-btn-xs flex-1 ${node.cache.enabled ? 'pixel-btn-violet' : ''}`}
                   onClick={() => {
@@ -526,36 +596,23 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                     onUpdateNode(node.id, (n) => {
                       if (n.cache) n.cache.enabled = next;
                     });
-                    onReportChange(
-                      next
-                        ? 'Edge Cache ENABLED: repeated GET reads will return in ~6ms directly from cache without touching Serverless or SQLite.'
-                        : 'Edge Cache BYPASSED: every GET read now travels all the way through Load Balancer → Serverless → SQLite.'
-                    );
+                    onReportChange(next ? 'Edge Cache ACTIVE (~6ms hits).' : 'Edge Cache BYPASSED (reads hit downstream).');
                   }}
                 >
-                  {node.cache.enabled ? 'Cache Active' : 'Cache Bypassed'}
+                  {node.cache.enabled ? 'Cache Active' : 'Bypassed'}
                 </button>
                 <button
                   className="pixel-btn pixel-btn-xs pixel-btn-red"
                   onClick={() => {
-                    onFlushCache();
-                    onReportChange('Flushed all cached keys: the next GET read for every endpoint will be a Cache Miss and refetch from SQLite.');
+                    onFlushCache(node.id);
+                    onReportChange('Flushed cache entries — next reads will miss and repopulate from SQLite.');
                   }}
                 >
-                  <Trash2 size={12} /> Flush
+                  <Trash2 size={11} /> Flush
                 </button>
               </div>
-              <div className="control-hint">
-                Bypassing or flushing cache forces reads back to compute + SQLite, increasing latency and load.
-              </div>
-            </div>
-
-            <div className="inspector-section space-y-2">
-              <div className="section-label">TTL & INVALIDATION</div>
               <label className="slider-row">
-                <span>
-                  Default TTL: <b>{(node.cache.defaultTtlMs / 1000).toFixed(0)}s</b>
-                </span>
+                <span>TTL (Time-to-Live): <b>{(node.cache.defaultTtlMs / 1000).toFixed(0)}s</b></span>
                 <input
                   type="range"
                   min={3000}
@@ -567,16 +624,10 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                     onUpdateNode(node.id, (n) => {
                       if (n.cache) n.cache.defaultTtlMs = v;
                     });
-                    onReportChange(
-                      `Cache TTL set to ${(v / 1000).toFixed(0)}s — new cached items stay valid for ${(v / 1000).toFixed(0)}s before auto-evicting.`
-                    );
+                    onReportChange(`Cache TTL set to ${(v / 1000).toFixed(0)}s.`);
                   }}
                 />
               </label>
-              <div className="control-hint">
-                Longer TTL increases hit rate and lowers DB load, but risks serving older data if writes don&apos;t invalidate cache.
-              </div>
-
               <label className="flex items-center justify-between text-xs cursor-pointer">
                 <span>Invalidate on SQLite Write</span>
                 <input
@@ -587,371 +638,418 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                     onUpdateNode(node.id, (n) => {
                       if (n.cache) n.cache.invalidateOnWrite = on;
                     });
-                    onReportChange(
-                      on
-                        ? 'Write Invalidation ON: any SQLite Primary write clears stale cache keys so reads always see fresh data.'
-                        : 'Write Invalidation OFF: cache keeps serving old responses after writes until TTL expires (demonstrates stale cache!).'
-                    );
+                    onReportChange(on ? 'Write Invalidation ON: fresh reads after writes.' : 'Write Invalidation OFF: stale cache until TTL expires!');
                   }}
                 />
               </label>
-              <div className="control-hint">
-                Turn this OFF to see why cache invalidation is famous for being one of the hardest problems in backend systems.
-              </div>
-            </div>
-
-            <div className="inspector-section">
-              <div className="section-label">LIVE CACHED KEYS ({node.cache.entries.length})</div>
-              {node.cache.entries.length === 0 ? (
-                <div className="text-[11px] opacity-60 italic">No cached entries. Fire a GET Read to populate!</div>
-              ) : (
-                <div className="space-y-1.5">
-                  {node.cache.entries.map((entry) => {
-                    const rem = Math.max(0, entry.expiresAt - snapshot.simTimeMs);
-                    const pct = Math.min(100, (rem / entry.ttlMs) * 100);
-                    return (
-                      <div key={entry.key} className="p-1.5 border border-slate-900 bg-white/80 text-[11px]">
-                        <div className="flex justify-between font-bold">
-                          <span>{entry.key}</span>
-                          <span>{(rem / 1000).toFixed(1)}s</span>
-                        </div>
-                        <div className="text-[10px] opacity-70 truncate">
-                          {entry.valuePreview} (hits: {entry.hits})
-                        </div>
-                        <div className="w-full h-1.5 bg-slate-200 mt-1">
-                          <div className="h-full bg-violet-500" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           </div>
         )}
 
-        {/* 4. LOAD BALANCER INSPECTOR */}
-        {node.loadBalancer && (
-          <div className="space-y-3">
-            <div className="inspector-section">
-              <div className="section-label">BALANCING ALGORITHM</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  className={`pixel-btn pixel-btn-sm ${
-                    node.loadBalancer.strategy === 'round_robin' ? 'pixel-btn-teal' : ''
-                  }`}
-                  onClick={() => {
-                    onUpdateNode(node.id, (n) => {
-                      if (n.loadBalancer) n.loadBalancer.strategy = 'round_robin';
-                    });
-                    onReportChange(
-                      'Load Balancer set to Round-Robin: cycles evenly through every online Serverless Worker one by one (1 → 2 → 3 → 1).'
-                    );
-                  }}
-                >
-                  Round-Robin
-                </button>
-                <button
-                  className={`pixel-btn pixel-btn-sm ${
-                    node.loadBalancer.strategy === 'least_busy' ? 'pixel-btn-teal' : ''
-                  }`}
-                  onClick={() => {
-                    onUpdateNode(node.id, (n) => {
-                      if (n.loadBalancer) n.loadBalancer.strategy = 'least_busy';
-                    });
-                    onReportChange(
-                      'Load Balancer set to Least-Busy: always picks the online Serverless Worker with the fewest active requests.'
-                    );
-                  }}
-                >
-                  Least-Busy
-                </button>
-              </div>
-              <div className="control-hint">
-                Round-Robin spreads requests evenly; Least-Busy avoids piling traffic onto a worker that is currently busy.
-              </div>
-            </div>
-
-            <div className="inspector-section">
-              <div className="section-label">SERVERLESS TARGET DISTRIBUTION</div>
-              <div className="space-y-1.5">
-                {snapshot.nodes
-                  .filter((n) => n.kind === 'serverless')
-                  .map((fn) => {
-                    const cnt = node.loadBalancer!.routedCounts[fn.id] ?? 0;
-                    const max = Math.max(1, ...Object.values(node.loadBalancer!.routedCounts));
-                    return (
-                      <div key={fn.id} className="text-[11px]">
-                        <div className="flex justify-between">
-                          <span className="font-bold">
-                            {fn.label} {!fn.enabled && '(DOWN)'}
-                          </span>
-                          <span>{cnt} req</span>
-                        </div>
-                        <div className="w-full h-2 bg-slate-200 border border-slate-900">
-                          <div className="h-full bg-teal-500" style={{ width: `${(cnt / max) * 100}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
+        {/* 6. METHOD / PATH ROUTER */}
+        {node.router && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">ROUTING MODE</div>
+            <div className="grid grid-cols-2 gap-1.5">
               <button
-                className="pixel-btn pixel-btn-sm pixel-btn-sky w-full mt-2.5"
+                className={`pixel-btn pixel-btn-xs ${node.router.mode === 'smart_method' ? 'pixel-btn-sky' : ''}`}
                 onClick={() => {
-                  onAddServerless();
-                  onReportChange('Scaled out a new Serverless Worker computer! Load Balancer automatically wires it into the pool.');
+                  onUpdateNode(node.id, (n) => {
+                    if (n.router) n.router.mode = 'smart_method';
+                  });
+                  onReportChange('Router set to Smart Method Split: GET → Cache/Replica, POST → Primary, Jobs → Queue, Uploads → Blob.');
                 }}
               >
-                <Plus size={13} /> Scale Out Serverless Worker
+                Smart Split
               </button>
-              <div className="control-hint">
-                Adding workers increases parallel capacity (horizontal scaling), though each new worker starts cold.
-              </div>
+              <button
+                className={`pixel-btn pixel-btn-xs ${node.router.mode === 'broadcast' ? 'pixel-btn-amber' : ''}`}
+                onClick={() => {
+                  onUpdateNode(node.id, (n) => {
+                    if (n.router) n.router.mode = 'broadcast';
+                  });
+                  onReportChange('Router set to Fan-Out Broadcast: clones every incoming packet down ALL outgoing wires simultaneously!');
+                }}
+              >
+                Fan-Out All
+              </button>
+            </div>
+            <div className="control-hint">
+              Smart Split separates reads, writes, jobs, and uploads cleanly; Fan-Out duplicates events to multiple subscribers!
             </div>
           </div>
         )}
 
-        {/* 5. SERVERLESS FUNCTION WORKER INSPECTOR */}
+        {/* 7. LOAD BALANCER */}
+        {node.loadBalancer && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">LOAD BALANCING STRATEGY</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                className={`pixel-btn pixel-btn-xs ${node.loadBalancer.strategy === 'round_robin' ? 'pixel-btn-teal' : ''}`}
+                onClick={() => {
+                  onUpdateNode(node.id, (n) => {
+                    if (n.loadBalancer) n.loadBalancer.strategy = 'round_robin';
+                  });
+                  onReportChange('Load Balancer set to Round-Robin (cycles evenly across all wired healthy targets).');
+                }}
+              >
+                Round-Robin
+              </button>
+              <button
+                className={`pixel-btn pixel-btn-xs ${node.loadBalancer.strategy === 'least_busy' ? 'pixel-btn-teal' : ''}`}
+                onClick={() => {
+                  onUpdateNode(node.id, (n) => {
+                    if (n.loadBalancer) n.loadBalancer.strategy = 'least_busy';
+                  });
+                  onReportChange('Load Balancer set to Least-Busy (picks the wired worker with fewest active requests).');
+                }}
+              >
+                Least-Busy
+              </button>
+            </div>
+            <button
+              className="pixel-btn pixel-btn-xs pixel-btn-sky w-full"
+              onClick={() => {
+                onAddServerless();
+                onReportChange('Added a new Serverless Worker! Wire it to this Load Balancer to share load.');
+              }}
+            >
+              <Plus size={12} /> Add Serverless Worker
+            </button>
+          </div>
+        )}
+
+        {/* 8. CIRCUIT BREAKER */}
+        {node.breaker && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">CIRCUIT BREAKER STATE</div>
+            <div className="grid grid-cols-3 gap-1 text-center text-[10px] font-bold">
+              {(['closed', 'half_open', 'open'] as const).map((st) => (
+                <div
+                  key={st}
+                  className={`py-1.5 border border-slate-900 ${
+                    node.breaker!.state === st
+                      ? st === 'closed'
+                        ? 'bg-emerald-500 text-white'
+                        : st === 'half_open'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-red-600 text-white'
+                      : 'bg-slate-100 opacity-45'
+                  }`}
+                >
+                  {st.replace('_', '-').toUpperCase()}
+                </div>
+              ))}
+            </div>
+            <label className="slider-row">
+              <span>Failure Threshold: <b>{node.breaker.failureThreshold} errors</b></span>
+              <input
+                type="range"
+                min={1}
+                max={6}
+                step={1}
+                value={node.breaker.failureThreshold}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.breaker) n.breaker.failureThreshold = v;
+                  });
+                  onReportChange(`Circuit Breaker will trip OPEN after ${v} consecutive downstream failures.`);
+                }}
+              />
+            </label>
+            <label className="slider-row">
+              <span>Recovery Cooldown: <b>{(node.breaker.cooldownMs / 1000).toFixed(0)}s</b></span>
+              <input
+                type="range"
+                min={2000}
+                max={12000}
+                step={1000}
+                value={node.breaker.cooldownMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.breaker) n.breaker.cooldownMs = v;
+                  });
+                  onReportChange(`Circuit Breaker waits ${(v / 1000).toFixed(0)}s before probing recovery (HALF-OPEN).`);
+                }}
+              />
+            </label>
+            <button
+              className="pixel-btn pixel-btn-xs pixel-btn-emerald w-full"
+              onClick={() => {
+                onUpdateNode(node.id, (n) => {
+                  if (n.breaker) {
+                    n.breaker.state = 'closed';
+                    n.breaker.recentFailures = 0;
+                    n.breaker.cooldownRemainingMs = 0;
+                  }
+                });
+                onReportChange('Manually reset Circuit Breaker to CLOSED.');
+              }}
+            >
+              Reset to CLOSED
+            </button>
+          </div>
+        )}
+
+        {/* 9. SERVERLESS WORKER */}
         {node.serverless && (
-          <div className="space-y-3">
-            <div className="inspector-section">
-              <div className="section-label">ISOLATE LIFECYCLE STATE MACHINE</div>
-              <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold">
-                {(['sleeping', 'cold_start', 'warm', 'busy'] as const).map((st) => (
-                  <div
-                    key={st}
-                    className={`py-1.5 border border-slate-900 ${
-                      node.serverless!.state === st
-                        ? st === 'sleeping'
-                          ? 'bg-indigo-700 text-white'
-                          : st === 'cold_start'
-                          ? 'bg-amber-400 text-slate-950'
-                          : st === 'warm'
-                          ? 'bg-emerald-500 text-white'
-                          : 'bg-sky-500 text-white'
-                        : 'bg-slate-100 opacity-50'
-                    }`}
-                  >
-                    {st === 'cold_start' ? 'COLD' : st.toUpperCase()}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 mt-2.5 text-xs">
-                <div className="stat-mini-card">
-                  <div className="text-[10px] opacity-65">COLD STARTS</div>
-                  <div className="font-bold text-amber-600">{node.serverless.coldStartCount}</div>
+          <div className="inspector-section space-y-2">
+            <div className="section-label">SERVERLESS ISOLATE ($0 IDLE)</div>
+            <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold">
+              {(['sleeping', 'cold_start', 'warm', 'busy'] as const).map((st) => (
+                <div
+                  key={st}
+                  className={`py-1.5 border border-slate-900 ${
+                    node.serverless!.state === st
+                      ? st === 'sleeping'
+                        ? 'bg-indigo-700 text-white'
+                        : st === 'cold_start'
+                        ? 'bg-amber-400 text-slate-950'
+                        : st === 'warm'
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-sky-500 text-white'
+                      : 'bg-slate-100 opacity-45'
+                  }`}
+                >
+                  {st === 'cold_start' ? 'BOOT' : st.toUpperCase()}
                 </div>
-                <div className="stat-mini-card">
-                  <div className="text-[10px] opacity-65">WARM HITS</div>
-                  <div className="font-bold text-emerald-600">{node.serverless.warmHitCount}</div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 mt-2">
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                className="pixel-btn pixel-btn-xs pixel-btn-amber"
+                onClick={() => {
+                  onForceServerlessState(node.id, 'sleeping');
+                  onReportChange(`${node.label} forced to SLEEP ($0 idle). Next call pays ${node.serverless!.coldStartMs}ms cold start.`);
+                }}
+              >
+                <Snowflake size={11} /> Force Cold
+              </button>
+              <button
+                className="pixel-btn pixel-btn-xs pixel-btn-emerald"
+                onClick={() => {
+                  onForceServerlessState(node.id, 'warm');
+                  onReportChange(`${node.label} pre-warmed for instant execution.`);
+                }}
+              >
+                <Flame size={11} /> Pre-Warm
+              </button>
+            </div>
+            <label className="slider-row">
+              <span>Cold Start Latency: <b>{node.serverless.coldStartMs}ms</b></span>
+              <input
+                type="range"
+                min={300}
+                max={2500}
+                step={50}
+                value={node.serverless.coldStartMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.serverless) n.serverless.coldStartMs = v;
+                  });
+                  onReportChange(`Cold start latency set to ${v}ms.`);
+                }}
+              />
+            </label>
+            <label className="slider-row">
+              <span>Idle Scale-to-Zero: <b>{(node.serverless.idleTimeoutMs / 1000).toFixed(0)}s</b></span>
+              <input
+                type="range"
+                min={4000}
+                max={25000}
+                step={1000}
+                value={node.serverless.idleTimeoutMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.serverless) n.serverless.idleTimeoutMs = v;
+                  });
+                  onReportChange(`Worker sleeps after ${(v / 1000).toFixed(0)}s idle.`);
+                }}
+              />
+            </label>
+          </div>
+        )}
+
+        {/* 10. ALWAYS-ON SERVER */}
+        {node.server && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">ALWAYS-ON SERVER (0MS COLD START)</div>
+            <div className="flex justify-between text-xs">
+              <span>Live CPU Load</span>
+              <b>{node.server.cpuPct}% ({node.server.activeRequests}/{node.server.maxConcurrency} conc)</b>
+            </div>
+            <div className="w-full h-3 bg-slate-200 border border-slate-900 overflow-hidden">
+              <div
+                className={`h-full ${node.server.cpuPct > 75 ? 'bg-red-600' : 'bg-sky-500'}`}
+                style={{ width: `${node.server.cpuPct}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'small', label: 'S $28/m', conc: 4 },
+                  { id: 'medium', label: 'M $56/m', conc: 8 },
+                  { id: 'large', label: 'L $112/m', conc: 14 },
+                ] as const
+              ).map((sz) => (
                 <button
-                  className="pixel-btn pixel-btn-xs pixel-btn-amber"
+                  key={sz.id}
+                  className={`pixel-btn pixel-btn-xs ${node.server!.instanceSize === sz.id ? 'pixel-btn-sky' : ''}`}
                   onClick={() => {
-                    onForceServerlessState(node.id, 'sleeping');
-                    onReportChange(
-                      `${node.label} forced to SLEEPING (scaled to zero): the next request routed here will pay a ${node.serverless!.coldStartMs}ms Cold Start penalty.`
-                    );
+                    onUpdateNode(node.id, (n) => {
+                      if (n.server) {
+                        n.server.instanceSize = sz.id;
+                        n.server.maxConcurrency = sz.conc;
+                      }
+                    });
+                    onReportChange(`Resized ${node.label} to ${sz.label} (${sz.conc} max concurrent requests — watch the Cloud Cost Meter!).`);
                   }}
                 >
-                  <Snowflake size={12} /> Force Cold
+                  {sz.label}
                 </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-red-600 font-semibold">OOM Crashes: {node.server.crashCount}</div>
+            <div className="control-hint">
+              Zero cold starts, fixed monthly rent! Exceeding max concurrency triggers a 4.2s OOM Crash reboot.
+            </div>
+          </div>
+        )}
+
+        {/* 11. ASYNC MESSAGE QUEUE */}
+        {node.queue && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label">FIFO QUEUE ({node.queue.pending.length}/{node.queue.maxCapacity})</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                className="pixel-btn pixel-btn-xs pixel-btn-violet"
+                onClick={() => {
+                  onSendRequest({ type: 'async' });
+                  onReportChange('Enqueued healthy background job.');
+                }}
+              >
+                + Job
+              </button>
+              <button
+                className="pixel-btn pixel-btn-xs pixel-btn-red"
+                onClick={() => {
+                  onSendRequest({ type: 'async', poison: true });
+                  onReportChange('Injected Poison Pill — fails 3 retries then moves to DLQ!');
+                }}
+              >
+                <AlertTriangle size={11} /> Poison Pill
+              </button>
+            </div>
+            <label className="slider-row">
+              <span>Max Buffer Capacity: <b>{node.queue.maxCapacity} msgs</b></span>
+              <input
+                type="range"
+                min={3}
+                max={20}
+                step={1}
+                value={node.queue.maxCapacity}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.queue) n.queue.maxCapacity = v;
+                  });
+                  onReportChange(`Queue capacity set to ${v}. If full (or no consumer wired), extra jobs crash with 503 OVERFLOW!`);
+                }}
+              />
+            </label>
+            <label className="slider-row">
+              <span>Drain Interval: <b>{node.queue.processingRateMs}ms</b></span>
+              <input
+                type="range"
+                min={300}
+                max={2500}
+                step={100}
+                value={node.queue.processingRateMs}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onUpdateNode(node.id, (n) => {
+                    if (n.queue) n.queue.processingRateMs = v;
+                  });
+                  onReportChange(`Queue drains 1 message every ${v}ms to wired downstream consumers.`);
+                }}
+              />
+            </label>
+            {node.queue.dlq.length > 0 && (
+              <button
+                className="pixel-btn pixel-btn-xs pixel-btn-emerald w-full"
+                onClick={() => {
+                  onReplayDlq(node.id);
+                  onReportChange('Replayed internal DLQ messages back into FIFO queue!');
+                }}
+              >
+                <RefreshCw size={11} /> Fix & Replay Internal DLQ ({node.queue.dlq.length})
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 12. STANDALONE DLQ */}
+        {node.dlq && (
+          <div className="inspector-section space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="section-label mb-0 text-red-700">QUARANTINED ({node.dlq.messages.length})</div>
+              {node.dlq.messages.length > 0 && (
                 <button
                   className="pixel-btn pixel-btn-xs pixel-btn-emerald"
                   onClick={() => {
-                    onForceServerlessState(node.id, 'warm');
-                    onReportChange(
-                      `${node.label} pre-warmed (like provisioned concurrency): the next request will run instantly without booting.`
-                    );
+                    onReplayDlq(node.id);
+                    onReportChange('Fixed poison pills & replayed them out along this DLQ OUT wire!');
                   }}
                 >
-                  <Flame size={12} /> Pre-Warm
-                </button>
-              </div>
-              <div className="control-hint">
-                Force Cold to reproduce cold-start lag on demand, or Pre-Warm to simulate provisioned concurrency.
-              </div>
-            </div>
-
-            <div className="inspector-section space-y-2">
-              <div className="section-label">CONTAINER PARAMETERS</div>
-              <label className="slider-row">
-                <span>
-                  Cold Start Latency: <b>{node.serverless.coldStartMs}ms</b>
-                </span>
-                <input
-                  type="range"
-                  min={300}
-                  max={2500}
-                  step={50}
-                  value={node.serverless.coldStartMs}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    onUpdateNode(node.id, (n) => {
-                      if (n.serverless) n.serverless.coldStartMs = v;
-                    });
-                    onReportChange(
-                      `Cold start boot time set to ${v}ms — requests hitting this worker while SLEEPING will pause ${v}ms while the runtime boots.`
-                    );
-                  }}
-                />
-              </label>
-              <div className="control-hint">
-                Simulates lightweight edge isolates (~300ms) vs heavier container/JVM runtimes (~2000ms+).
-              </div>
-
-              <label className="slider-row">
-                <span>
-                  Idle Scale-to-Zero: <b>{(node.serverless.idleTimeoutMs / 1000).toFixed(0)}s</b>
-                </span>
-                <input
-                  type="range"
-                  min={4000}
-                  max={25000}
-                  step={1000}
-                  value={node.serverless.idleTimeoutMs}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    onUpdateNode(node.id, (n) => {
-                      if (n.serverless) n.serverless.idleTimeoutMs = v;
-                    });
-                    onReportChange(
-                      `Idle timeout set to ${(v / 1000).toFixed(0)}s — if no requests arrive for ${(v / 1000).toFixed(0)}s, this worker shuts down to SLEEPING.`
-                    );
-                  }}
-                />
-              </label>
-              <div className="control-hint">
-                Shorter timeout saves cloud cost by sleeping quickly, but causes more frequent cold starts.
-              </div>
-
-              {snapshot.nodes.filter((n) => n.kind === 'serverless').length > 1 && (
-                <button
-                  className="pixel-btn pixel-btn-xs pixel-btn-red w-full mt-1"
-                  onClick={() => {
-                    onRemoveServerless(node.id);
-                    onReportChange(`Removed ${node.label} from the pool — Load Balancer now distributes traffic across the remaining workers.`);
-                  }}
-                >
-                  <Trash2 size={12} /> Remove This Worker Sprite
+                  <RefreshCw size={11} /> Fix & Replay
                 </button>
               )}
+            </div>
+            {node.dlq.messages.length === 0 ? (
+              <div className="text-[11px] opacity-65 italic">
+                Wire a Message Queue OUT → this DLQ IN to catch failed poison pills!
+              </div>
+            ) : (
+              <div className="space-y-1 max-h-32 overflow-auto">
+                {node.dlq.messages.map((m) => (
+                  <div key={m.id} className="p-1.5 border border-red-800 bg-red-50 text-[10.5px]">
+                    <div className="font-bold text-red-800">{m.topic}</div>
+                    <div className="text-[10px] text-red-700">{m.errorReason}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 13. BLOB STORAGE */}
+        {node.blob && (
+          <div className="inspector-section space-y-2">
+            <div className="section-label flex items-center gap-1">
+              <HardDrive size={12} /> OBJECT / BLOB BUCKET
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
+              <div className="stat-mini-card">
+                <div className="text-[10px] opacity-65">FILES</div>
+                <div className="font-bold">{node.blob.storedFiles}</div>
+              </div>
+              <div className="stat-mini-card">
+                <div className="text-[10px] opacity-65">STORED</div>
+                <div className="font-bold text-emerald-700">{node.blob.totalMb} MB</div>
+              </div>
+            </div>
+            <div className="control-hint">
+              Handles File Upload packets cheaply without clogging SQLite. Wiring raw SQL here causes a 400 mismatch!
             </div>
           </div>
         )}
 
-        {/* 6. ASYNC MESSAGE QUEUE INSPECTOR */}
-        {node.queue && (
-          <div className="space-y-3">
-            <div className="inspector-section space-y-2">
-              <div className="section-label">QUEUE CONTROLS & POISON PILL</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  className="pixel-btn pixel-btn-xs pixel-btn-violet"
-                  onClick={() => {
-                    onSendRequest({ type: 'async' });
-                    onReportChange('Enqueued a healthy background job: client gets 202 immediately, and the queue consumer flushes it to SQLite.');
-                  }}
-                >
-                  + Enqueue Job
-                </button>
-                <button
-                  className="pixel-btn pixel-btn-xs pixel-btn-red"
-                  onClick={() => {
-                    onSendRequest({ type: 'async', poison: true });
-                    onReportChange('Injected a Poison Pill job: it will fail schema validation 3 times, then move to the Dead-Letter Queue (DLQ) so it does not block healthy jobs.');
-                  }}
-                >
-                  <AlertTriangle size={12} /> Poison Pill
-                </button>
-              </div>
-              <div className="control-hint">
-                Poison pills simulate corrupt payloads that crash consumers—queues retry them, then quarantine them in the DLQ.
-              </div>
-
-              <label className="slider-row">
-                <span>
-                  Worker Drain Interval: <b>{node.queue.processingRateMs}ms</b>
-                </span>
-                <input
-                  type="range"
-                  min={300}
-                  max={2500}
-                  step={100}
-                  value={node.queue.processingRateMs}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    onUpdateNode(node.id, (n) => {
-                      if (n.queue) n.queue.processingRateMs = v;
-                    });
-                    onReportChange(
-                      `Queue consumer speed set to 1 job every ${v}ms — slower speeds build up queue backlog (backpressure) while protecting SQLite.`
-                    );
-                  }}
-                />
-              </label>
-              <div className="control-hint">
-                Slow this down and enqueue multiple jobs to watch the FIFO buffer smooth out traffic spikes.
-              </div>
-            </div>
-
-            <div className="inspector-section">
-              <div className="section-label">FIFO PENDING ({node.queue.pending.length})</div>
-              {node.queue.pending.length === 0 ? (
-                <div className="text-[11px] opacity-60 italic">Queue empty — consumer idle.</div>
-              ) : (
-                <div className="space-y-1 max-h-28 overflow-auto">
-                  {node.queue.pending.map((m) => (
-                    <div key={m.id} className="p-1.5 border border-slate-900 bg-amber-50 text-[11px]">
-                      <div className="flex justify-between font-bold">
-                        <span>{m.topic}</span>
-                        <span>
-                          try {m.attempts}/{m.maxAttempts} {m.poison ? '☠' : ''}
-                        </span>
-                      </div>
-                      <div className="text-[10px] opacity-70 truncate">{m.payload}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="inspector-section">
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="section-label mb-0 text-red-700">DEAD-LETTER QUEUE ({node.queue.dlq.length})</div>
-                {node.queue.dlq.length > 0 && (
-                  <button
-                    className="pixel-btn pixel-btn-xs pixel-btn-emerald"
-                    onClick={() => {
-                      onReplayDlq();
-                      onReportChange('Fixed & replayed DLQ messages back into the main FIFO queue — watch them succeed and write to SQLite Primary!');
-                    }}
-                  >
-                    <RefreshCw size={11} /> Fix & Replay
-                  </button>
-                )}
-              </div>
-              {node.queue.dlq.length === 0 ? (
-                <div className="text-[11px] opacity-60 italic">No failed messages in DLQ.</div>
-              ) : (
-                <div className="space-y-1 max-h-32 overflow-auto">
-                  {node.queue.dlq.map((m) => (
-                    <div key={m.id} className="p-1.5 border border-red-800 bg-red-50 text-[11px]">
-                      <div className="font-bold text-red-800">
-                        {m.id} · {m.topic}
-                      </div>
-                      <div className="text-[10px] text-red-700">{m.errorReason}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 7. SQLITE PRIMARY SPECIFIC CONTROLS */}
+        {/* 14. SQLITE PRIMARY */}
         {node.sqlitePrimary && (
           <div className="inspector-section">
             <div className="section-label">SQLITE ENGINE & WAL JOURNAL</div>
@@ -962,9 +1060,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onUpdateNode(node.id, (n) => {
                     if (n.sqlitePrimary) n.sqlitePrimary.journalMode = 'WAL';
                   });
-                  onReportChange(
-                    'Switched SQLite to WAL (Write-Ahead Log) mode: writes append fast (~280ms lock), accumulate WAL frames, and allow concurrent reads.'
-                  );
+                  onReportChange('Switched SQLite to WAL mode (~280ms write locks, streams WAL frames).');
                 }}
               >
                 WAL Mode (Fast)
@@ -975,36 +1071,16 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onUpdateNode(node.id, (n) => {
                     if (n.sqlitePrimary) n.sqlitePrimary.journalMode = 'DELETE';
                   });
-                  onReportChange(
-                    'Switched SQLite to DELETE (Rollback Journal) mode: write locks hold ~2x longer (~620ms), increasing SQLITE_BUSY contention during bursts.'
-                  );
+                  onReportChange('Switched SQLite to Rollback Journal (~620ms write locks, higher SQLITE_BUSY contention).');
                 }}
               >
                 Rollback Journal
               </button>
             </div>
-            <div className="control-hint mb-2">
-              WAL appends writes to a log file first (fast, great for serverless); Rollback locks the DB file longer per write.
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span>
-                Lock Contention: <b className="text-amber-700">{node.sqlitePrimary.contentionCount}</b>
-              </span>
-              <span>
-                Checkpoints: <b>{node.sqlitePrimary.checkpointsDone}</b>
-              </span>
-            </div>
-
-            {/* WAL Frame Visualizer Strip */}
-            <div className="text-[10px] font-bold opacity-75 mb-1">
-              WAL FRAMES ({node.sqlitePrimary.walFrames.filter((f) => !f.checkpointed).length} uncheckpointed)
-            </div>
             <div className="flex gap-1 flex-wrap mb-2">
-              {node.sqlitePrimary.walFrames.slice(0, 12).map((f) => (
+              {node.sqlitePrimary.walFrames.slice(0, 10).map((f) => (
                 <span
                   key={f.frameId}
-                  title={f.sql}
                   className={`px-1.5 py-0.5 text-[10px] font-bold border border-slate-900 ${
                     f.checkpointed ? 'bg-slate-200 text-slate-600' : 'bg-amber-300 text-slate-950'
                   }`}
@@ -1012,80 +1088,59 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   #{f.frameId}
                 </span>
               ))}
-              {node.sqlitePrimary.walFrames.length === 0 && (
-                <span className="text-[11px] opacity-60 italic">No WAL frames yet — fire a POST Write!</span>
-              )}
             </div>
-
             <button
               className="pixel-btn pixel-btn-xs pixel-btn-sky w-full"
               onClick={() => {
-                onTriggerCheckpoint();
-                onReportChange(
-                  'Ran PRAGMA wal_checkpoint(TRUNCATE): merged all yellow pending WAL frames into the main SQLite database pages and logged an event row.'
-                );
+                onTriggerCheckpoint(node.id);
+                onReportChange('Ran PRAGMA wal_checkpoint(TRUNCATE) to fold WAL frames into main DB pages.');
               }}
             >
-              <Database size={12} /> Run PRAGMA wal_checkpoint(TRUNCATE)
+              <Database size={12} /> Run PRAGMA wal_checkpoint
             </button>
-            <div className="control-hint">
-              Checkpointing folds pending WAL frames back into the main .db file so the WAL log does not grow forever.
-            </div>
           </div>
         )}
 
-        {/* 8. SQLITE EDGE REPLICA SPECIFIC CONTROLS */}
+        {/* 15. SQLITE REPLICA */}
         {node.sqliteReplica && (
-          <div className="inspector-section">
-            <div className="section-label">EDGE REPLICATION & NETWORK PARTITION</div>
+          <div className="inspector-section space-y-2">
+            <div className="section-label">EDGE REPLICA (READ-ONLY)</div>
             <button
-              className={`pixel-btn pixel-btn-sm w-full mb-1.5 ${
+              className={`pixel-btn pixel-btn-xs w-full ${
                 node.sqliteReplica.partitioned ? 'pixel-btn-emerald' : 'pixel-btn-red'
               }`}
               onClick={() => {
-                const wasPartitioned = node.sqliteReplica!.partitioned;
-                const pendingCount = node.sqliteReplica!.pendingFrames.length;
-                onTogglePartition();
-                onReportChange(
-                  wasPartitioned
-                    ? `Healed Network Partition! Streaming ${pendingCount} buffered WAL frame(s) from Primary to bring Edge Replica back in sync.`
-                    : 'Network Partition ENABLED! Primary still accepts writes, but WAL sync is paused—queries to this Replica will now return stale data.'
-                );
+                const was = node.sqliteReplica!.partitioned;
+                onTogglePartition(node.id);
+                onReportChange(was ? 'Healed Network Partition — syncing buffered WAL frames!' : 'Network Partition ENABLED — Replica will serve stale reads!');
               }}
             >
               {node.sqliteReplica.partitioned ? (
                 <>
-                  <Wifi size={13} /> Heal Partition & Sync ({node.sqliteReplica.pendingFrames.length} WAL)
+                  <Wifi size={12} /> Heal Partition ({node.sqliteReplica.pendingFrames.length} WAL)
                 </>
               ) : (
                 <>
-                  <WifiOff size={13} /> Simulate Network Partition
+                  <WifiOff size={12} /> Simulate Network Partition
                 </>
               )}
             </button>
-            <div className="control-hint mb-2">
-              Partitioning cuts the WAL sync wire so you can observe real eventual consistency & stale reads between the two SQLite DBs.
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] mb-2">
+            <div className="grid grid-cols-3 gap-1 text-center text-[10.5px]">
               <div className="stat-mini-card">
                 <div className="text-[9px] opacity-65">SYNCED</div>
-                <div className="font-bold">#{node.sqliteReplica.syncedFrameId}</div>
+                <b>#{node.sqliteReplica.syncedFrameId}</b>
               </div>
               <div className="stat-mini-card">
-                <div className="text-[9px] opacity-65">BEHIND</div>
-                <div className="font-bold text-red-600">{node.sqliteReplica.pendingFrames.length}</div>
+                <div className="text-[9px] opacity-65">STALE</div>
+                <b className="text-amber-600">{node.sqliteReplica.staleReads}</b>
               </div>
               <div className="stat-mini-card">
-                <div className="text-[9px] opacity-65">STALE READS</div>
-                <div className="font-bold text-amber-600">{node.sqliteReplica.staleReads}</div>
+                <div className="text-[9px] opacity-65">RO CRASH</div>
+                <b className="text-red-600">{node.sqliteReplica.readonlyCrashes}</b>
               </div>
             </div>
-
             <label className="slider-row">
-              <span>
-                Replication Lag: <b>{node.sqliteReplica.replicationLagMs}ms</b>
-              </span>
+              <span>Replication Lag: <b>{node.sqliteReplica.replicationLagMs}ms</b></span>
               <input
                 type="range"
                 min={250}
@@ -1097,15 +1152,10 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   onUpdateNode(node.id, (n) => {
                     if (n.sqliteReplica) n.sqliteReplica.replicationLagMs = v;
                   });
-                  onReportChange(
-                    `WAL replication lag set to ${v}ms — WAL frames now take ${v}ms to travel from Primary to this Edge Replica.`
-                  );
+                  onReportChange(`WAL replication lag set to ${v}ms.`);
                 }}
               />
             </label>
-            <div className="control-hint">
-              Simulates cross-region network distance (e.g., US-East Primary syncing WAL frames to an Asia-Pacific Edge Replica).
-            </div>
           </div>
         )}
 
@@ -1114,7 +1164,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           <div className="inspector-section">
             <div className="flex items-center justify-between mb-2">
               <div className="section-label mb-0 flex items-center gap-1">
-                <Terminal size={12} /> REAL WASM SQLITE ({dbTarget.toUpperCase()})
+                <Terminal size={12} /> REAL SQLITE ({dbTarget.toUpperCase()})
               </div>
               <div className="flex gap-1">
                 <button
@@ -1127,7 +1177,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   className={`pixel-btn pixel-btn-xs ${activeDbTab === 'console' ? 'pixel-btn-sky' : ''}`}
                   onClick={() => setActiveDbTab('console')}
                 >
-                  SQL Console
+                  SQL
                 </button>
               </div>
             </div>
@@ -1147,7 +1197,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                     </button>
                   ))}
                 </div>
-                {currentTable ? (
+                {currentTable && (
                   <div className="sql-table-wrap">
                     <table className="sql-table">
                       <thead>
@@ -1168,8 +1218,6 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                       </tbody>
                     </table>
                   </div>
-                ) : (
-                  <div className="text-xs opacity-60">Initializing SQLite WASM...</div>
                 )}
               </div>
             ) : (
@@ -1194,41 +1242,33 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   spellCheck={false}
                 />
                 <button className="pixel-btn pixel-btn-xs pixel-btn-emerald w-full" onClick={() => handleExecSql()}>
-                  <Play size={12} /> Execute Real SQL on {dbTarget.toUpperCase()}
+                  <Play size={11} /> Execute SQL on {dbTarget.toUpperCase()}
                 </button>
-
                 {sqlResult && (
-                  <div className="mt-2">
+                  <div className="mt-1">
                     {sqlResult.error ? (
-                      <div className="p-2 border border-red-800 bg-red-50 text-red-800 text-[11px] font-mono">
-                        {sqlResult.error}
-                      </div>
+                      <div className="p-2 border border-red-800 bg-red-50 text-red-800 text-[11px]">{sqlResult.error}</div>
                     ) : (
-                      <>
-                        <div className="text-[10px] opacity-70 mb-1">
-                          Returned {sqlResult.rowCount} row(s) in {sqlResult.durationMs}ms
-                        </div>
-                        <div className="sql-table-wrap">
-                          <table className="sql-table">
-                            <thead>
-                              <tr>
-                                {sqlResult.columns.map((c) => (
-                                  <th key={c}>{c}</th>
+                      <div className="sql-table-wrap">
+                        <table className="sql-table">
+                          <thead>
+                            <tr>
+                              {sqlResult.columns.map((c) => (
+                                <th key={c}>{c}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sqlResult.rows.slice(0, 8).map((r, ri) => (
+                              <tr key={ri}>
+                                {r.map((cell, ci) => (
+                                  <td key={ci}>{cell === null ? 'NULL' : String(cell)}</td>
                                 ))}
                               </tr>
-                            </thead>
-                            <tbody>
-                              {sqlResult.rows.slice(0, 10).map((r, ri) => (
-                                <tr key={ri}>
-                                  {r.map((cell, ci) => (
-                                    <td key={ci}>{cell === null ? 'NULL' : String(cell)}</td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     )}
                   </div>
                 )}
@@ -1237,41 +1277,57 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           </div>
         )}
 
-        {/* CONNECTIONS EXPLAINER FOR THIS SPRITE */}
+        {/* CONNECTIONS EXPLAINER + CUT WIRE */}
         <div className="inspector-section">
           <div className="section-label flex items-center gap-1">
-            <Cable size={12} /> CONNECTIONS ({connectedLinks.length} WIRES)
+            <Cable size={12} /> CONNECTIONS ({connectedLinks.length} {connectedLinks.length === 1 ? 'WIRE' : 'WIRES'})
           </div>
-          <div className="space-y-1.5">
-            {connectedLinks.map((link) => {
-              const isOutgoing = link.from === node.id;
-              const otherId = isOutgoing ? link.to : link.from;
-              const otherNode = nodeMap.get(otherId);
-              const fromLabel = nodeMap.get(link.from)?.label ?? link.from;
-              const toLabel = nodeMap.get(link.to)?.label ?? link.to;
-              const info = describeLink(link, fromLabel, toLabel);
-              return (
-                <div key={link.id} className="conn-item">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <span className={`conn-dir ${isOutgoing ? 'conn-out' : 'conn-in'}`}>
-                      {isOutgoing ? 'OUT →' : '← IN'} {otherNode?.label ?? otherId}
-                    </span>
-                    {otherNode && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectNode(otherNode.id)}
-                        className="conn-jump-btn"
-                        title={`Inspect ${otherNode.label}`}
-                      >
-                        Inspect
-                      </button>
-                    )}
+          {connectedLinks.length === 0 ? (
+            <div className="text-[11px] opacity-65 italic">
+              Not wired yet! Click the green <b>OUT</b> dot on a computer and click a target to wire.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {connectedLinks.map((link) => {
+                const isOutgoing = link.from === node.id;
+                const otherId = isOutgoing ? link.to : link.from;
+                const otherNode = nodeMap.get(otherId);
+                const info = describeLink(
+                  link,
+                  nodeMap.get(link.from)?.label ?? link.from,
+                  nodeMap.get(link.to)?.label ?? link.to
+                );
+                return (
+                  <div key={link.id} className="conn-item">
+                    <div className="flex items-center justify-between gap-1 mb-0.5">
+                      <span className={`conn-dir ${isOutgoing ? 'conn-out' : 'conn-in'}`}>
+                        {isOutgoing ? 'OUT →' : '← IN'} {otherNode?.label ?? otherId}
+                      </span>
+                      <div className="flex gap-1">
+                        {otherNode && (
+                          <button type="button" onClick={() => onSelectNode(otherNode.id)} className="conn-jump-btn">
+                            Go
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onRemoveLink(link.id);
+                            onReportChange(`Cut wire between ${node.label} and ${otherNode?.label ?? otherId}.`);
+                          }}
+                          className="conn-cut-btn"
+                          title="Cut this wire"
+                        >
+                          <Scissors size={10} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-[10px] opacity-80 leading-snug">{info.plainEnglish}</div>
                   </div>
-                  <div className="text-[10px] opacity-80 leading-snug">{info.plainEnglish}</div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </aside>
