@@ -40,7 +40,7 @@ const SAMPLE_TOPICS = ['order.receipt', 'audit.log', 'webhook.dispatch', 'analyt
 export const DEFAULT_SCENARIOS: ScenarioPreset[] = [
   {
     id: 'tutorial_simple',
-    name: 'Simple Backend Tutorial (4 Parts)',
+    name: 'Simple Tutorial (4 Parts)',
     badge: 'TUTORIAL',
     description: 'Clean 4-computer beginner backend (Client → Gateway → Worker → SQLite) with interactive step checklist.',
     stepsHint: 'Follow the 4 steps on the canvas: fire GET, fire POST, inspect SQLite rows, and add an Edge Cache!',
@@ -434,6 +434,7 @@ export class SimulationEngine {
   private serverActiveTimers: Map<string, number[]> = new Map();
   private sqliteWaitQueues: Map<string, SqliteWaitItem[]> = new Map();
   private listeners: Set<(snap: SimulationSnapshot) => void> = new Set();
+  private lastEmitPerfMs = 0;
   private stats = this.freshStats();
 
   constructor() {
@@ -1428,6 +1429,29 @@ export class SimulationEngine {
   tick(realDeltaMs: number): void {
     if (!this.running) return;
     const dt = Math.min(realDeltaMs, 80) * this.speed;
+
+    // Fast-path idle skip: avoid unnecessary React re-renders when canvas is completely at rest!
+    const hasActivity =
+      this.packets.length > 0 ||
+      this.popups.length > 0 ||
+      this.autoTrafficRps > 0 ||
+      (this.challengeState !== null && this.challengeState.status === 'running') ||
+      this.nodes.some(
+        (n) =>
+          n.activityFlashMs > 0 ||
+          n.errorFlashMs > 0 ||
+          (n.cron && n.enabled) ||
+          (n.gateway && n.gateway.tokens < n.gateway.maxTokens) ||
+          (n.cache && n.cache.entries.length > 0) ||
+          (n.breaker && n.breaker.state === 'open') ||
+          (n.serverless && n.serverless.state !== 'sleeping') ||
+          (n.server && (n.server.crashedMs > 0 || n.server.activeRequests > 0)) ||
+          (n.queue && n.queue.pending.length > 0) ||
+          (n.sqlitePrimary && (n.sqlitePrimary.writeLockMs > 0 || n.sqlitePrimary.waitingLockCount > 0))
+      );
+
+    if (!hasActivity) return;
+
     this.simTimeMs += dt;
 
     // 0. Update floating popups
@@ -1643,7 +1667,12 @@ export class SimulationEngine {
     this.packets = stillFlying;
     for (const pkt of arrived) this.handlePacketArrival(pkt);
 
-    this.emit();
+    // Cap React state emissions to ~33fps during busy animation for silky performance on mobile & low-power laptops
+    const nowPerf = performance.now();
+    if (arrived.length > 0 || nowPerf - this.lastEmitPerfMs >= 30) {
+      this.lastEmitPerfMs = nowPerf;
+      this.emit();
+    }
   }
 
   /* ==================== PACKET ARRIVAL & TRUE RETURN PATHS ==================== */
@@ -2774,8 +2803,8 @@ export class SimulationEngine {
     this.popups.push({
       id: uid('pop'),
       nodeId: node.id,
-      x: node.x + (Math.random() * 24 - 12),
-      y: node.y - 44,
+      x: node.x + (Math.random() * 18 - 9),
+      y: node.y - 68,
       text,
       tone,
       ageMs: 0,

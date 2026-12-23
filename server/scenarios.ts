@@ -9,7 +9,7 @@ export interface ServerScenarioPreset {
 export const SERVER_SCENARIOS: ServerScenarioPreset[] = [
   {
     id: 'tutorial_simple',
-    name: 'Simple Backend Tutorial (4 Parts)',
+    name: 'Simple Tutorial (4 Parts)',
     badge: 'TUTORIAL',
     description:
       'Start here! A clean 4-computer backend (Client → API Gateway → Serverless Worker → SQLite Primary) with an interactive step-by-step checklist.',

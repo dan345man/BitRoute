@@ -44,12 +44,15 @@ INSERT INTO events (topic, source, payload) VALUES
 `;
 
 /**
- * Per-node isolated in-browser SQLite WASM manager!
- * Every SQLite Primary & Edge Replica sprite gets its own independent real sql.js DB instance.
+ * Per-node isolated in-browser SQLite WASM manager with version-keyed memoization.
+ * Avoids re-running hundreds of SELECT COUNT(*) / SELECT * queries per second while rendering!
  */
 export class SqliteWasmEngine {
   private SQL: SqlJsStatic | null = null;
   private dbs: Map<string, Database> = new Map();
+  private nodeVersions: Map<string, number> = new Map();
+  private rowCountCache: Map<string, { v: number; counts: Record<string, number> }> = new Map();
+  private tableCache: Map<string, { v: number; tables: TableSnapshot[] }> = new Map();
   private ready = false;
   private initPromise: Promise<void> | null = null;
   private version = 0;
@@ -78,6 +81,11 @@ export class SqliteWasmEngine {
     return this.version;
   }
 
+  private bumpNode(nodeId: string): void {
+    this.version++;
+    this.nodeVersions.set(nodeId, (this.nodeVersions.get(nodeId) ?? 0) + 1);
+  }
+
   ensureDb(nodeId: string): Database | null {
     if (!this.SQL) return null;
     const existing = this.dbs.get(nodeId);
@@ -85,7 +93,7 @@ export class SqliteWasmEngine {
     const db = new this.SQL.Database();
     db.run(INITIAL_SCHEMA);
     this.dbs.set(nodeId, db);
-    this.version++;
+    this.bumpNode(nodeId);
     return db;
   }
 
@@ -95,6 +103,9 @@ export class SqliteWasmEngine {
       db.close();
       this.dbs.delete(nodeId);
     }
+    this.nodeVersions.delete(nodeId);
+    this.rowCountCache.delete(nodeId);
+    this.tableCache.delete(nodeId);
   }
 
   resetDatabases(nodeIds: string[] = ['sqlite-primary', 'sqlite-replica']): void {
@@ -103,10 +114,12 @@ export class SqliteWasmEngine {
       db.close();
     }
     this.dbs.clear();
+    this.nodeVersions.clear();
+    this.rowCountCache.clear();
+    this.tableCache.clear();
     for (const id of nodeIds) {
       this.ensureDb(id);
     }
-    this.version++;
   }
 
   execute(nodeId: string, sql: string): SqlQueryResult {
@@ -134,7 +147,7 @@ export class SqliteWasmEngine {
         trimmed.startsWith('DROP') ||
         trimmed.startsWith('ALTER')
       ) {
-        this.version++;
+        this.bumpNode(nodeId);
       }
 
       if (results.length === 0) {
@@ -167,6 +180,9 @@ export class SqliteWasmEngine {
   getTableSnapshots(nodeId: string): TableSnapshot[] {
     const db = this.ensureDb(nodeId);
     if (!db) return [];
+    const curV = this.nodeVersions.get(nodeId) ?? 0;
+    const cached = this.tableCache.get(nodeId);
+    if (cached && cached.v === curV) return cached.tables;
 
     const tablesRes = db.exec(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
@@ -206,12 +222,17 @@ export class SqliteWasmEngine {
         });
       }
     }
+    this.tableCache.set(nodeId, { v: curV, tables: snapshots });
     return snapshots;
   }
 
   getRowCounts(nodeId: string): Record<string, number> {
     const db = this.ensureDb(nodeId);
     if (!db) return { users: 0, orders: 0, events: 0 };
+    const curV = this.nodeVersions.get(nodeId) ?? 0;
+    const cached = this.rowCountCache.get(nodeId);
+    if (cached && cached.v === curV) return cached.counts;
+
     const counts: Record<string, number> = {};
     for (const table of ['users', 'orders', 'events']) {
       try {
@@ -221,6 +242,7 @@ export class SqliteWasmEngine {
         counts[table] = 0;
       }
     }
+    this.rowCountCache.set(nodeId, { v: curV, counts });
     return counts;
   }
 }

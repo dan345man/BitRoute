@@ -18,6 +18,8 @@ import {
   VolumeX,
   Maximize,
   Minimize,
+  Boxes,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -27,6 +29,8 @@ interface TopBarProps {
   sfxEnabled: boolean;
   zenMode: boolean;
   onGoHome: () => void;
+  onToggleMobileParts: () => void;
+  onToggleMobileInspector: () => void;
   onSetMode: (mode: AppMode) => void;
   onToggleRun: () => void;
   onSetSpeed: (speed: number) => void;
@@ -47,6 +51,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   sfxEnabled,
   zenMode,
   onGoHome,
+  onToggleMobileParts,
+  onToggleMobileInspector,
   onSetMode,
   onToggleRun,
   onSetSpeed,
@@ -64,13 +70,30 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Landing Home Page">
+        <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Home">
           <Home size={14} />
           <Cpu size={14} />
-          <div>
-            <div className="pixel-heading text-xs leading-none">LSSLSI</div>
-            <div className="text-[9px] opacity-75 leading-tight">Home</div>
-          </div>
+          <span className="pixel-heading text-xs">LSSLSI</span>
+        </button>
+
+        {/* Mobile/Tablet Drawer Triggers */}
+        <button
+          type="button"
+          className="pixel-btn pixel-btn-xs pixel-btn-sky mobile-only-btn"
+          onClick={onToggleMobileParts}
+          title="Open Backend Parts"
+        >
+          <Boxes size={12} />
+          <span>Parts</span>
+        </button>
+        <button
+          type="button"
+          className="pixel-btn pixel-btn-xs mobile-only-btn"
+          onClick={onToggleMobileInspector}
+          title="Inspect Selected Node"
+        >
+          <SlidersHorizontal size={12} />
+          <span>Inspect</span>
         </button>
 
         {/* 3-Mode Switcher: v1 Scenarios | v2 Blank Builder | v3 Challenges */}

@@ -220,7 +220,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           >
             <Trash2 size={11} />
           </button>
-          <button type="button" onClick={onClose} className="pixel-btn pixel-btn-xs" title="Guide">
+          <button type="button" onClick={onClose} className="pixel-btn pixel-btn-xs" title="Close Inspector" aria-label="Close Inspector">
             <X size={12} />
           </button>
         </div>

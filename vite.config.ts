@@ -15,4 +15,15 @@ export default defineConfig({
   optimizeDeps: {
     include: ['sql.js'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'icons-vendor': ['lucide-react'],
+          'sql-vendor': ['sql.js'],
+        },
+      },
+    },
+  },
 });

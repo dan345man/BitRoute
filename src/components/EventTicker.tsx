@@ -15,7 +15,7 @@ function formatSimTime(ms: number): string {
 }
 
 export const EventTicker: React.FC<EventTickerProps> = ({ snapshot, onSelectNode }) => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 768 : true));
   const [filter, setFilter] = useState<'all' | 'sql' | 'issues'>('all');
 
   const filtered = snapshot.events.filter((ev: TraceEvent) => {

@@ -36,7 +36,7 @@ export const CATEGORY_LABELS: Record<SpriteGuide['category'], string> = {
 export const SPRITE_GUIDES: Record<NodeKind, SpriteGuide> = {
   client: {
     name: 'Client Traffic',
-    shortDesc: 'Sends GET/POST/Jobs & bursts',
+    shortDesc: 'Sends GET, POST & jobs',
     category: 'traffic',
     summary:
       'Represents users, browsers, or mobile apps sending HTTP requests (reads, writes, file uploads, and background jobs) into your backend.',

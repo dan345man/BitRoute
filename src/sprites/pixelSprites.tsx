@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import type { NodeKind, SpriteNode } from '../types/simulation';
 
 interface PixelSpriteProps {
@@ -10,7 +10,7 @@ interface PixelSpriteProps {
 /**
  * Hand-crafted crisp 20x20 pixel-art hardware sprites for all 15 backend building blocks.
  */
-export const PixelComputerSprite: React.FC<PixelSpriteProps> = ({ node, kind, size = 60 }) => {
+export const PixelComputerSprite: React.FC<PixelSpriteProps> = memo(({ node, kind, size = 60 }) => {
   const k = node?.kind ?? kind ?? 'client';
   const active = (node?.activityFlashMs ?? 0) > 0;
   const errored = (node?.errorFlashMs ?? 0) > 0;
@@ -394,4 +394,4 @@ export const PixelComputerSprite: React.FC<PixelSpriteProps> = ({ node, kind, si
       <rect x="10" y="14" width="5" height="1" fill="#0f172a" />
     </svg>
   );
-};
+});

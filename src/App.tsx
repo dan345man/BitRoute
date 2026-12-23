@@ -24,6 +24,17 @@ export const App: React.FC = () => {
   const [lastChangeNote, setLastChangeNote] = useState<string | null>(null);
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
   const [zenMode, setZenMode] = useState<boolean>(false);
+  const [isCompact, setIsCompact] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 1080 : false
+  );
+  const [mobilePartsOpen, setMobilePartsOpen] = useState<boolean>(false);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onResize = () => setIsCompact(window.innerWidth <= 1080);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const reportChange = (msg: string) => setLastChangeNote(msg);
 
@@ -205,7 +216,19 @@ export const App: React.FC = () => {
             saveCount={saveSlots.length}
             sfxEnabled={sfxEnabled}
             zenMode={zenMode}
-            onGoHome={() => setShowHome(true)}
+            onGoHome={() => {
+              setMobilePartsOpen(false);
+              setMobileInspectorOpen(false);
+              setShowHome(true);
+            }}
+            onToggleMobileParts={() => {
+              setMobileInspectorOpen(false);
+              setMobilePartsOpen((v) => !v);
+            }}
+            onToggleMobileInspector={() => {
+              setMobilePartsOpen(false);
+              setMobileInspectorOpen((v) => !v);
+            }}
             onSetMode={handleSetMode}
             onToggleRun={() => {
               const next = !snapshot.running;
@@ -247,7 +270,25 @@ export const App: React.FC = () => {
           />
 
           <main className="workspace-main">
-            {!zenMode && <PartsToolbox onAddNode={(kind) => handleAddNode(kind)} defaultOpen={true} />}
+            {isCompact && (mobilePartsOpen || mobileInspectorOpen) && (
+              <div
+                className="mobile-drawer-backdrop"
+                onClick={() => {
+                  setMobilePartsOpen(false);
+                  setMobileInspectorOpen(false);
+                }}
+              />
+            )}
+
+            {!zenMode && (
+              <PartsToolbox
+                onAddNode={(kind) => handleAddNode(kind)}
+                defaultOpen={true}
+                isCompact={isCompact}
+                mobileOpen={mobilePartsOpen}
+                onCloseMobile={() => setMobilePartsOpen(false)}
+              />
+            )}
 
             <div className="field-wrapper">
               <FieldCanvas
@@ -308,14 +349,17 @@ export const App: React.FC = () => {
               />
             </div>
 
-            {!zenMode && (
+            {!zenMode && (!isCompact || mobileInspectorOpen) && (
               <SpriteInspector
                 node={selectedNode}
                 snapshot={snapshot}
                 lastChangeNote={lastChangeNote}
                 onReportChange={reportChange}
                 onSelectNode={(id) => setSelectedNodeId(id)}
-                onClose={() => setSelectedNodeId(null)}
+                onClose={() => {
+                  if (isCompact) setMobileInspectorOpen(false);
+                  else setSelectedNodeId(null);
+                }}
                 onToggleEnabled={(id) => simulationEngine.toggleNodeEnabled(id)}
                 onRemoveNode={(id) => {
                   simulationEngine.removeNode(id);

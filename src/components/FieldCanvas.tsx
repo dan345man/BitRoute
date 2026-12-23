@@ -297,9 +297,33 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const fitZoom = Math.min(1.02, Math.max(0.58, Math.min((rect.width - 40) / 1160, (rect.height - 80) / 640)));
-    const panX = Math.round((rect.width - 1150 * fitZoom) / 2);
-    const panY = Math.round((rect.height - 650 * fitZoom) / 2);
+    if (rect.width < 10 || rect.height < 10) return;
+
+    if (nodes.length === 0) {
+      setView({ panX: 0, panY: 0, zoom: 0.9 });
+      return;
+    }
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const n of nodes) {
+      minX = Math.min(minX, n.x - 95);
+      maxX = Math.max(maxX, n.x + 115);
+      minY = Math.min(minY, n.y - 82);
+      maxY = Math.max(maxY, n.y + 82);
+    }
+
+    const contentW = Math.max(320, maxX - minX);
+    const contentH = Math.max(240, maxY - minY);
+    const availW = Math.max(200, rect.width - 28);
+    const availH = Math.max(160, rect.height - 96);
+    const fitZoom = Math.min(1.06, Math.max(0.32, Math.min(availW / contentW, availH / contentH)));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    const panX = Math.round(rect.width / 2 - centerX * fitZoom);
+    const panY = Math.round((rect.height - 32) / 2 - centerY * fitZoom);
     setView({ panX, panY, zoom: Number(fitZoom.toFixed(2)) });
   };
 
@@ -307,7 +331,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     fitView();
     window.addEventListener('resize', fitView);
     return () => window.removeEventListener('resize', fitView);
-  }, []);
+  }, [activeScenario, mode]);
 
   const nodeMap = new Map<string, SpriteNode>();
   for (const n of nodes) nodeMap.set(n.id, n);
@@ -691,24 +715,24 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                         }}
                       >
                         <rect
-                          x={-link.label.length * 3.3 - 5}
-                          y={-9}
-                          width={link.label.length * 6.6 + 10}
-                          height={16}
-                          rx={2}
-                          fill={isHighlighted ? '#0284c7' : darkField ? '#0f172a' : '#f4f5ef'}
-                          stroke={isHighlighted ? '#0c4a6e' : isPartitionedWal ? '#ef4444' : darkField ? '#334155' : '#cbd5e1'}
+                          x={-link.label.length * 3.3 - 7}
+                          y={-9.5}
+                          width={link.label.length * 6.6 + 14}
+                          height={18}
+                          rx={9}
+                          fill={isHighlighted ? '#4f46e5' : darkField ? '#1e293b' : '#ffffff'}
+                          stroke={isHighlighted ? '#4338ca' : isPartitionedWal ? '#e11d48' : darkField ? '#475569' : '#cbd5e1'}
                           strokeWidth={isHighlighted ? 1.5 : 1}
                         />
                         <text
                           textAnchor="middle"
                           y={3}
                           fontSize={9}
-                          fontFamily="'JetBrains Mono', monospace"
-                          fontWeight={600}
-                          fill={isHighlighted ? '#ffffff' : isPartitionedWal ? '#ef4444' : darkField ? '#94a3b8' : '#475569'}
+                          fontFamily="'Plus Jakarta Sans', sans-serif"
+                          fontWeight={700}
+                          fill={isHighlighted ? '#ffffff' : isPartitionedWal ? '#e11d48' : darkField ? '#cbd5e1' : '#475569'}
                         >
-                          {isPartitionedWal ? '✕ PARTITIONED' : link.label}
+                          {isPartitionedWal ? '✕ Partitioned' : link.label}
                         </text>
                       </g>
                     )}
@@ -745,12 +769,11 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
               return (
                 <g key={pkt.id} transform={`translate(${pos.x}, ${pos.y})`} style={{ pointerEvents: 'none' }}>
-                  <rect x={-w / 2 + 2} y={-8} width={w} height={18} fill="rgba(15,23,42,0.28)" />
-                  <rect x={-w / 2} y={-10} width={w} height={18} fill={colors.bg} stroke={colors.border} strokeWidth={1.8} />
+                  <rect x={-w / 2} y={-9} width={w} height={19} rx={9} fill={colors.bg} stroke="#ffffff" strokeWidth={1.6} />
                   <text
                     textAnchor="middle"
-                    y={2}
-                    fontSize={9}
+                    y={3.5}
+                    fontSize={8.8}
                     fontFamily="'JetBrains Mono', monospace"
                     fontWeight={700}
                     fill={colors.text}
