@@ -48,8 +48,8 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 6px 10px;
   background: #ffffff;
   border-bottom: 2px solid var(--border);
   z-index: 20;
@@ -60,7 +60,7 @@ body,
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -86,7 +86,8 @@ body,
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
-  padding: 5px 8px;
+  padding: 4px 6px;
+  max-width: 170px;
   border: 2px solid var(--border);
   background: #fffbeb;
   color: var(--ink);
@@ -160,7 +161,8 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
   font-family: inherit;
   font-weight: 700;
   border: 2px solid var(--border);
@@ -1735,7 +1737,7 @@ body,
 
 /* Tutorial Checklist Ribbon */
 .tutorial-ribbon {
-  padding: 8px 12px;
+  padding: 6px 10px;
   background: #ecfdf5;
   border-bottom: 2px solid #059669;
   flex-shrink: 0;
@@ -1747,8 +1749,8 @@ body,
   align-items: center;
   gap: 5px;
   font-family: 'Silkscreen', monospace;
-  font-size: 9.5px;
-  padding: 2px 7px;
+  font-size: 9px;
+  padding: 2px 6px;
   background: #059669;
   color: #ffffff;
   border: 1.5px solid #0f172a;
@@ -1756,12 +1758,12 @@ body,
 
 .tutorial-steps-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .tutorial-step-chip {
-  padding: 6px 8px;
+  padding: 4px 7px;
   background: #ffffff;
   border: 1.5px solid #0f172a;
 }

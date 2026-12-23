@@ -227,7 +227,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Open SQLite Game Save Manager (game_saves SQL table)"
         >
           <Save size={12} />
-          <span>SQL Saves ({saveCount})</span>
+          <span>Saves ({saveCount})</span>
         </button>
 
         {/* SFX Mute & Zen Fullscreen Field */}
