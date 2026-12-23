@@ -1497,3 +1497,351 @@ body,
   background: #dc2626;
   color: #ffffff;
 }
+
+
+/* ==================== LANDING HOME PAGE, TUTORIAL RIBBON & SQL SAVE MODAL ==================== */
+.home-screen {
+  width: 100vw;
+  height: 100vh;
+  overflow-y: auto;
+  background-color: #f4f5ef;
+  background-image:
+    radial-gradient(#bfc8b4 1.4px, transparent 1.4px),
+    linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px, 96px 96px, 96px 96px;
+  padding: 20px 24px 36px;
+}
+
+.home-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.home-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-hero {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 20px;
+  align-items: center;
+  padding: 24px;
+  background: #ffffff;
+  border: 3px solid var(--border);
+  box-shadow: 6px 6px 0 var(--border);
+}
+
+@media (max-width: 900px) {
+  .home-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+.home-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #0284c7;
+  margin-bottom: 6px;
+}
+
+.home-title {
+  margin: 0 0 10px;
+  font-size: 26px;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.home-lead {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.home-cta-primary {
+  font-size: 12.5px;
+  padding: 10px 16px;
+  box-shadow: 4px 4px 0 var(--border);
+}
+
+.home-cta-secondary {
+  font-size: 12px;
+  padding: 9px 14px;
+  box-shadow: 3px 3px 0 var(--border);
+}
+
+.home-showcase {
+  padding: 16px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 2px solid #020617;
+  box-shadow: 4px 4px 0 #475569;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-showcase-label {
+  font-family: 'Silkscreen', monospace;
+  font-size: 10px;
+  color: #38bdf8;
+  text-align: center;
+}
+
+.home-sprite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.home-mini-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px;
+  background: #1e293b;
+  border: 2px solid #475569;
+  font-family: 'Silkscreen', monospace;
+  font-size: 8.5px;
+  color: #e2e8f0;
+  min-width: 72px;
+}
+
+.home-wire-arrow {
+  flex: 1;
+  height: 2px;
+  background: repeating-linear-gradient(to right, #38bdf8 0 5px, transparent 5px 10px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-pkt-dot {
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border: 1.5px solid #0f172a;
+  animation: pulseAnim 1.5s ease-in-out infinite;
+}
+
+.pkt-sky { background: #0284c7; color: #ffffff; }
+.pkt-amber { background: #f59e0b; color: #0f172a; }
+.pkt-emerald { background: #10b981; color: #ffffff; }
+
+.home-showcase-foot {
+  font-size: 10px;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.home-modes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 960px) {
+  .home-modes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.home-mode-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 14px;
+  font-family: inherit;
+  background: #ffffff;
+  color: var(--ink);
+  border: 2px solid var(--border);
+  box-shadow: 4px 4px 0 var(--border);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease, background-color 80ms ease;
+}
+
+.home-mode-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--border);
+  background: #f8fafc;
+}
+
+.card-tutorial {
+  background: #ecfdf5;
+  border-color: #059669;
+}
+
+.home-card-icon {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #0f172a;
+  margin-bottom: 10px;
+}
+
+.home-card-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.home-star-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  background: #fef9c3;
+  border: 1.5px solid #0f172a;
+  color: #713f12;
+}
+
+.home-save-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: #eff6ff;
+  border: 2px solid #0284c7;
+  box-shadow: 4px 4px 0 rgba(2, 132, 199, 0.25);
+}
+
+/* Tutorial Checklist Ribbon */
+.tutorial-ribbon {
+  padding: 8px 12px;
+  background: #ecfdf5;
+  border-bottom: 2px solid #059669;
+  flex-shrink: 0;
+  z-index: 16;
+}
+
+.tutorial-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: 'Silkscreen', monospace;
+  font-size: 9.5px;
+  padding: 2px 7px;
+  background: #059669;
+  color: #ffffff;
+  border: 1.5px solid #0f172a;
+}
+
+.tutorial-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tutorial-step-chip {
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1.5px solid #0f172a;
+}
+
+.tut-done {
+  background: #dcfce7;
+  border-color: #16a34a;
+}
+
+/* SQLite Save Manager Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.modal-card {
+  width: min(640px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: #fafaf7;
+  border: 3px solid var(--border);
+  box-shadow: 6px 6px 0 var(--border);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border-bottom: 2px solid var(--border);
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #f1f5f9;
+  border-bottom: 2px solid var(--border);
+}
+
+.modal-body {
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.pixel-input {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 9px;
+  border: 2px solid var(--border);
+  background: #ffffff;
+  color: var(--ink);
+}
+
+.save-sql-preview {
+  padding: 7px 9px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 2px solid var(--border);
+  font-size: 10.5px;
+  word-break: break-word;
+}
+
+.save-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 2px solid var(--border);
+}
+
+.max-h-60 { max-height: 240px; }

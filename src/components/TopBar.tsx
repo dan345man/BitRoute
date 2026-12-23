@@ -6,7 +6,7 @@ import {
   RotateCcw,
   Zap,
   Save,
-  FolderOpen,
+  Home,
   Cpu,
   DollarSign,
   Layers,
@@ -23,17 +23,17 @@ import {
 interface TopBarProps {
   snapshot: SimulationSnapshot;
   scenarios: ScenarioPreset[];
-  saveNotice: string | null;
+  saveCount: number;
   sfxEnabled: boolean;
   zenMode: boolean;
+  onGoHome: () => void;
   onSetMode: (mode: AppMode) => void;
   onToggleRun: () => void;
   onSetSpeed: (speed: number) => void;
   onSelectScenario: (id: string) => void;
   onBurst: () => void;
   onReset: () => void;
-  onSaveBlueprint: () => void;
-  onLoadBlueprint: () => void;
+  onOpenSaveManager: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleSfx: () => void;
@@ -43,17 +43,17 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   snapshot,
   scenarios,
-  saveNotice,
+  saveCount,
   sfxEnabled,
   zenMode,
+  onGoHome,
   onSetMode,
   onToggleRun,
   onSetSpeed,
   onSelectScenario,
   onBurst,
   onReset,
-  onSaveBlueprint,
-  onLoadBlueprint,
+  onOpenSaveManager,
   onUndo,
   onRedo,
   onToggleSfx,
@@ -64,13 +64,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <div className="brand-badge">
-          <Cpu size={15} />
+        <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Landing Home Page">
+          <Home size={14} />
+          <Cpu size={14} />
           <div>
-            <div className="pixel-heading text-xs leading-none">LSSLSI v3</div>
-            <div className="text-[9.5px] opacity-75 leading-tight">Backend Game</div>
+            <div className="pixel-heading text-xs leading-none">LSSLSI</div>
+            <div className="text-[9px] opacity-75 leading-tight">Home</div>
           </div>
-        </div>
+        </button>
 
         {/* 3-Mode Switcher: v1 Scenarios | v2 Blank Builder | v3 Challenges */}
         <div className="mode-switcher">
@@ -218,13 +219,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span>Burst</span>
         </button>
 
-        {/* Full Blueprint Save & Load */}
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onSaveBlueprint} title="Save full v3 blueprint (all parts, wires & settings)">
+        {/* Real SQLite Save Manager */}
+        <button
+          type="button"
+          className="pixel-btn pixel-btn-sm pixel-btn-emerald"
+          onClick={onOpenSaveManager}
+          title="Open SQLite Game Save Manager (game_saves SQL table)"
+        >
           <Save size={12} />
-          <span>{saveNotice ?? 'Save'}</span>
-        </button>
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onLoadBlueprint} title="Load last saved blueprint">
-          <FolderOpen size={12} />
+          <span>SQL Saves ({saveCount})</span>
         </button>
 
         {/* SFX Mute & Zen Fullscreen Field */}

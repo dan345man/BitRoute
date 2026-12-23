@@ -8,6 +8,14 @@ export interface ServerScenarioPreset {
 
 export const SERVER_SCENARIOS: ServerScenarioPreset[] = [
   {
+    id: 'tutorial_simple',
+    name: 'Simple Backend Tutorial (4 Parts)',
+    badge: 'TUTORIAL',
+    description:
+      'Start here! A clean 4-computer backend (Client → API Gateway → Serverless Worker → SQLite Primary) with an interactive step-by-step checklist.',
+    stepsHint: 'Follow the 4 tutorial steps on screen: fire GET, fire POST, inspect SQLite, and add an Edge Cache!',
+  },
+  {
     id: 'sandbox',
     name: 'Open Sandbox',
     badge: 'FREE PLAY',

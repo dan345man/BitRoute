@@ -4,6 +4,12 @@ An interactive 2D retro pixel-art **backend builder game & live simulator** wher
 
 ---
 
+## Landing Home Page, Simple Tutorial & Real SQLite Game Saves
+
+- **Game Landing Home Page**: Choose between the **4-Step Simple Backend Tutorial**, **v1 Classic Lab**, **v2 Blank Builder**, **v3 Challenges**, or **Continue Latest Save** directly from the retro pixel-art title screen (or jump back anytime via the **Home** button).
+- **Simple Backend Tutorial (4 Parts)**: Starts with just 4 clean computers (`Client App → API Gateway → Serverless Worker → SQLite Primary`) and an auto-checking 4-step walkthrough (*GET Read*, *POST Write*, *Inspect SQLite Primary*, *Add an Edge Cache*).
+- **Game Saves Powered by SQLite Itself**: Every saved blueprint slot and challenge star rating is stored in a real **`lsslsi-saves.sqlite`** SQLite database using actual SQL (`game_saves` & `challenge_progress` tables), synced to both browser storage and Express (`/api/save-db`). Open **SQL Saves** to inspect the raw SQL tables, run SQL queries against your saves, or download your `.sqlite` save file!
+
 ## Three Modes
 
 1. **v1 Lab (Editable Scenarios)** — Explore 5 classic backend scenarios (*Open Sandbox*, *Cold Start Storm*, *SQLite WAL & Edge Partition*, *Rate Limit & Cache Shield*, *Async Queue & Poison Pill*) with full freedom to add parts, cut wires, or rewire them live.

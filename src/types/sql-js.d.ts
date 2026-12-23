@@ -10,6 +10,7 @@ declare module 'sql.js' {
     run(sql: string, params?: SqlValue[] | Record<string, SqlValue>): Database;
     exec(sql: string, params?: SqlValue[] | Record<string, SqlValue>): QueryExecResult[];
     getRowsModified(): number;
+    export(): Uint8Array;
     close(): void;
   }
 

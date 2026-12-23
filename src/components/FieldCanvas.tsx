@@ -15,6 +15,8 @@ import { PixelComputerSprite } from '../sprites/pixelSprites';
 import { sqliteEngine } from '../engine/sqliteEngine';
 import { describeLink, SCENARIO_GUIDES, SPRITE_GUIDES } from '../data/explanations';
 import { ChallengeHud } from './ChallengeHud';
+import { TutorialChecklist } from './TutorialChecklist';
+import type { SimulationSnapshot } from '../types/simulation';
 import {
   Grid,
   Moon,
@@ -35,6 +37,7 @@ import {
 } from 'lucide-react';
 
 interface FieldCanvasProps {
+  snapshot: SimulationSnapshot;
   mode: AppMode;
   nodes: SpriteNode[];
   links: SimLink[];
@@ -60,6 +63,7 @@ interface FieldCanvasProps {
   onSelectChallenge: (id: string) => void;
   onStartChallengeWave: () => void;
   onStopChallengeWave: () => void;
+  onJumpToMode: (mode: AppMode) => void;
 }
 
 interface PortSpec {
@@ -246,6 +250,7 @@ function getNodeStatusBadge(node: SpriteNode): { text: string; tone: string } {
 }
 
 export const FieldCanvas: React.FC<FieldCanvasProps> = ({
+  snapshot,
   mode,
   nodes,
   links,
@@ -271,6 +276,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   onSelectChallenge,
   onStartChallengeWave,
   onStopChallengeWave,
+  onJumpToMode,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState({ panX: 0, panY: 0, zoom: 0.85 });
@@ -428,7 +434,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
   return (
     <div className="field-column">
-      {/* Challenge HUD in v3 mode, or Scenario Guide Ribbon in v1/v2 mode */}
+      {/* Challenge HUD in v3 mode, Tutorial Checklist in tutorial_simple, or Scenario Guide Ribbon */}
       {mode === 'v3_challenges' && challengeState ? (
         <ChallengeHud
           challengeState={challengeState}
@@ -436,6 +442,14 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
           onSelectChallenge={onSelectChallenge}
           onStartWave={onStartChallengeWave}
           onStopWave={onStopChallengeWave}
+        />
+      ) : activeScenario === 'tutorial_simple' ? (
+        <TutorialChecklist
+          snapshot={snapshot}
+          selectedNodeId={selectedNodeId}
+          onJumpToBuilder={() => onJumpToMode('v2_builder')}
+          onJumpToChallenges={() => onJumpToMode('v3_challenges')}
+          onQuickFire={(t) => onQuickFire(t)}
         />
       ) : (
         showScenarioGuide && (

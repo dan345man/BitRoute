@@ -23,6 +23,7 @@ import type {
 } from '../types/simulation';
 import { sqliteEngine } from './sqliteEngine';
 import { soundEngine } from './soundEngine';
+import { saveDb } from './saveDb';
 import { CHALLENGE_LEVELS } from '../data/challenges';
 
 const SAMPLE_USERS = ['ada_dev', 'linus_edge', 'grace_sql', 'alan_fn', 'margaret_io', 'ken_ops'];
@@ -37,6 +38,13 @@ const SAMPLE_ITEMS = [
 const SAMPLE_TOPICS = ['order.receipt', 'audit.log', 'webhook.dispatch', 'analytics.rollup'];
 
 export const DEFAULT_SCENARIOS: ScenarioPreset[] = [
+  {
+    id: 'tutorial_simple',
+    name: 'Simple Backend Tutorial (4 Parts)',
+    badge: 'TUTORIAL',
+    description: 'Clean 4-computer beginner backend (Client → Gateway → Worker → SQLite) with interactive step checklist.',
+    stepsHint: 'Follow the 4 steps on the canvas: fire GET, fire POST, inspect SQLite rows, and add an Edge Cache!',
+  },
   {
     id: 'sandbox',
     name: 'Open Sandbox (Full Stack)',
@@ -1283,7 +1291,54 @@ export class SimulationEngine {
     }
   }
 
+  hydrateChallengeStars(starsMap: Record<string, number>): void {
+    this.completedChallenges = { ...this.completedChallenges, ...starsMap };
+    this.emit();
+  }
+
+  loadTutorialScenario(): void {
+    this.mode = 'v1_scenarios';
+    this.activeScenario = 'tutorial_simple';
+    this.challengeState = null;
+    this.packets = [];
+    this.popups = [];
+    this.incidents = [];
+    this.pendingBootPackets.clear();
+    this.serverActiveTimers.clear();
+    this.sqliteWaitQueues.clear();
+    this.autoTrafficRps = 0;
+    this.stats = this.freshStats();
+    this.latencySamples = [];
+
+    const nodes: SpriteNode[] = [
+      createNodeTemplate('client', 1, 160, 320, 'client-1'),
+      createNodeTemplate('gateway', 1, 410, 320, 'gateway-1'),
+      createNodeTemplate('serverless', 1, 670, 320, 'fn-1'),
+      createNodeTemplate('sqlite_primary', 1, 940, 320, 'sqlite-primary'),
+    ];
+    const links: SimLink[] = [
+      { id: 'tut-1', from: 'client-1', to: 'gateway-1', fromPort: 'out', label: '1. HTTPS', kind: 'http' },
+      { id: 'tut-2', from: 'gateway-1', to: 'fn-1', fromPort: 'out', label: '2. Invoke', kind: 'compute' },
+      { id: 'tut-3', from: 'fn-1', to: 'sqlite-primary', fromPort: 'out', label: '3. SQL Query', kind: 'sql_write' },
+    ];
+
+    this.nodes = nodes;
+    this.links = links;
+    sqliteEngine.ensureDb('sqlite-primary');
+    this.log(
+      'system',
+      'TUTORIAL',
+      'success',
+      'Simple Backend Tutorial loaded! Follow the 4 steps on screen to watch requests, real SQLite writes, and caching.'
+    );
+    this.emit();
+  }
+
   loadScenario(scenarioId: string): void {
+    if (scenarioId === 'tutorial_simple') {
+      this.loadTutorialScenario();
+      return;
+    }
     this.mode = 'v1_scenarios';
     this.activeScenario = scenarioId;
     this.challengeState = null;
@@ -1405,12 +1460,13 @@ export class SimulationEngine {
             soundEngine.playWin();
             const best = Math.max(this.completedChallenges[ch.id] ?? 0, evalRes.stars);
             this.completedChallenges[ch.id] = best;
+            saveDb.saveChallengeStars(ch.id, best).catch(() => {});
             try {
               localStorage.setItem('lsslsi_stars_v3', JSON.stringify(this.completedChallenges));
             } catch {
               // ignore
             }
-            this.log('system', `CHALLENGE #${ch.level}`, 'success', `PASSED "${ch.title}" with ${evalRes.stars}/3 stars!`);
+            this.log('system', `CHALLENGE #${ch.level}`, 'success', `PASSED "${ch.title}" with ${evalRes.stars}/3 stars! (Saved to SQLite)`);
           } else {
             soundEngine.playCrash();
             this.log('system', `CHALLENGE #${ch.level}`, 'error', `FAILED "${ch.title}" — check red goals & tweak your pipeline!`);

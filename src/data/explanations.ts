@@ -187,6 +187,18 @@ export const SPRITE_GUIDES: Record<NodeKind, SpriteGuide> = {
 };
 
 export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
+  tutorial_simple: {
+    id: 'tutorial_simple',
+    title: 'Simple Backend Tutorial (4 Parts)',
+    whatItDemonstrates:
+      'A clean, uncluttered 4-piece backend so you can clearly see how a real request travels from User → Gateway → Compute → SQLite and back!',
+    whatChangesAutomatically:
+      'Places just 4 computers in a straight line: Client App → API Gateway → Serverless Worker → SQLite Primary.',
+    whatToWatch: [
+      'Complete the 4 interactive Tutorial Steps at the top of the canvas to learn reads, writes, real SQL, and caching!',
+      'Once done, try dragging a new part from the Toolbox or jump into v2 Builder / v3 Challenges.',
+    ],
+  },
   sandbox: {
     id: 'sandbox',
     title: 'v1 Classic Lab (Editable)',

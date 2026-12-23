@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dataDir = path.join(rootDir, 'server', 'data');
 const layoutFile = path.join(dataDir, 'blueprint-v3.json');
+const saveDbFile = path.join(dataDir, 'lsslsi-saves.sqlite');
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -95,6 +96,35 @@ app.post('/api/echo', (req, res) => {
 
 app.get('/api/telemetry', (_req, res) => {
   res.json({ snapshots: telemetrySnapshots });
+});
+
+// Real .sqlite binary file persistence for the game's SQLite Save DB
+app.get('/api/save-db', (_req, res) => {
+  try {
+    if (fs.existsSync(saveDbFile)) {
+      res.setHeader('Content-Type', 'application/x-sqlite3');
+      res.sendFile(saveDbFile);
+      return;
+    }
+  } catch (err) {
+    console.warn('[express] Failed reading save DB:', err);
+  }
+  res.status(204).end();
+});
+
+app.post('/api/save-db', express.raw({ type: 'application/octet-stream', limit: '5mb' }), (req, res) => {
+  try {
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length < 16) {
+      res.status(400).json({ error: 'Valid SQLite binary buffer required' });
+      return;
+    }
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(saveDbFile, body);
+    res.json({ ok: true, bytes: body.length, savedAt: new Date().toISOString() });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed saving .sqlite file' });
+  }
 });
 
 // Serve built Vite frontend in production mode
