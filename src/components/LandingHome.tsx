@@ -48,7 +48,7 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
         <div className="home-topbar">
           <div className="brand-badge">
             <Sparkles size={15} />
-            <span className="pixel-heading text-xs">Backend Sim</span>
+            <span className="pixel-heading text-xs">BitRoute</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`status-pill ${sqliteReady ? 'pill-ok' : 'pill-warn'}`}>

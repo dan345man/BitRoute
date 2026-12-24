@@ -1,4 +1,4 @@
-# Simulate Backend (LSSLSI v3 — Interactive Backend Builder Game)
+# BitRoute — Interactive Backend Builder & Live Simulator
 
 An interactive 2D retro pixel-art **backend builder game & live simulator** where you design, wire, stress-test, and debug real backend pipelines—no coding required—powered by **isolated per-node SQLite WebAssembly (`sql.js`) databases**, **Express.js**, and **procedural 8-bit Web Audio SFX**.
 
