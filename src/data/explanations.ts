@@ -25,163 +25,163 @@ export interface ConnectionGuide {
 }
 
 export const CATEGORY_LABELS: Record<SpriteGuide['category'], string> = {
-  traffic: 'Traffic & Triggers',
-  edge: 'Edge & Security',
-  routing: 'Routing & Resilience',
-  compute: 'Compute',
-  async: 'Async & Queues',
-  data: 'Databases & Storage',
+  traffic: 'Users & Timers',
+  edge: 'Security & Speed',
+  routing: 'Traffic Control',
+  compute: 'App Workers',
+  async: 'Background Jobs',
+  data: 'Databases & Files',
 };
 
 export const SPRITE_GUIDES: Record<NodeKind, SpriteGuide> = {
   client: {
-    name: 'Client Traffic',
-    shortDesc: 'Sends GET, POST & jobs',
+    name: 'User Device',
+    shortDesc: 'Sends Read, Save & Upload traffic',
     category: 'traffic',
     summary:
-      'Represents users, browsers, or mobile apps sending HTTP requests (reads, writes, file uploads, and background jobs) into your backend.',
+      'Represents real people using your app on phones or browsers—asking to read data (GET), save new data (POST), upload files, or start background tasks.',
     analogy: 'Like customers walking up to a restaurant counter and placing orders.',
-    realWorldExamples: 'Browser fetch(), Mobile App, curl',
-    baseCostNote: '$0/mo (external users)',
+    realWorldExamples: 'Web Browser, Mobile App, API Client',
+    baseCostNote: '$0/mo (your users)',
   },
   cron: {
-    name: 'Cron Scheduler',
-    shortDesc: 'Fires timed background jobs',
+    name: 'Auto Timer',
+    shortDesc: 'Runs scheduled jobs automatically',
     category: 'traffic',
     summary:
-      'Automatically triggers a scheduled request every few seconds—used for cleanups, billing runs, email digests, or periodic syncs.',
+      'Automatically triggers a task every few seconds—used for nightly cleanups, billing runs, or periodic reports. (Engineers call this a "Cron Job".)',
     analogy: 'Like an alarm clock that automatically starts a chore on schedule.',
-    realWorldExamples: 'Vercel Cron, GitHub Actions, AWS EventBridge',
-    baseCostNote: '$1/mo + per trigger',
+    realWorldExamples: 'Cron Scheduler, GitHub Actions, AWS EventBridge',
+    baseCostNote: '$1/mo + per run',
   },
   gateway: {
-    name: 'API Gateway',
-    shortDesc: 'Token Bucket rate limiter',
+    name: 'Traffic Gate',
+    shortDesc: 'Blocks spam & traffic spikes',
     category: 'edge',
     summary:
-      'The front door of your backend. Uses a Token Bucket rate limiter to block sudden traffic spikes with HTTP 429 before they overload downstream servers.',
-    analogy: 'Like a bouncer checking tickets at the door so a sudden crowd cannot crash the kitchen.',
-    realWorldExamples: 'Cloudflare Gateway, AWS API Gateway, Kong, NGINX',
-    baseCostNote: '$4/mo + per 1M req',
+      'The front door of your backend (an "API Gateway"). Uses a token limit to block sudden traffic spikes with a "429 Too Busy" message so your app does not crash.',
+    analogy: 'Like a bouncer checking tickets at the door so a sudden crowd cannot overwhelm the kitchen.',
+    realWorldExamples: 'API Gateway, Cloudflare, NGINX, Kong',
+    baseCostNote: '$4/mo + traffic',
   },
   auth: {
-    name: 'Auth / JWT Verifier',
-    shortDesc: 'Blocks unauthenticated 401s',
+    name: 'Login Check',
+    shortDesc: 'Blocks unverified users (401)',
     category: 'edge',
     summary:
-      'Inspects JWT auth tokens on every request. Rejects missing or expired tokens immediately with HTTP 401 so hackers cannot write to your database.',
+      'Checks whether each request has a valid login pass (a "JWT token"). Rejects intruders immediately with "401 Unauthorized" before they can touch your database.',
     analogy: 'Like checking ID badges before letting anyone into the back office.',
-    realWorldExamples: 'Clerk, Auth0, Supabase Auth, JWT Middleware',
-    baseCostNote: '$5/mo + per verify',
+    realWorldExamples: 'Auth / JWT Middleware, Clerk, Auth0',
+    baseCostNote: '$5/mo + checks',
   },
   cache: {
-    name: 'Edge Cache',
-    shortDesc: 'Fast KV memory with TTL',
+    name: 'Fast Memory',
+    shortDesc: 'Remembers repeat reads (~6ms)',
     category: 'edge',
     summary:
-      'Stores recent read responses in ultra-fast memory for a limited time (TTL). Cache Hits reply immediately (~6ms) without waking compute or hitting SQLite.',
+      'A super-fast short-term memory layer ("Cache"). If someone asks for the same data again before it expires, it answers right away without waking workers or touching the database.',
     analogy: 'Like keeping the most popular snacks right on the counter instead of walking to the warehouse.',
-    realWorldExamples: 'Redis, Upstash, Cloudflare KV, Fastly CDN',
+    realWorldExamples: 'Redis Cache, Cloudflare KV, CDN Edge Cache',
     baseCostNote: '$12/mo fixed + lookups',
   },
   router: {
-    name: 'Method / Path Router',
-    shortDesc: 'Splits GET, POST & Jobs',
+    name: 'Traffic Sorter',
+    shortDesc: 'Sends Reads, Saves & Jobs apart',
     category: 'routing',
     summary:
-      'Inspects each request type and routes GET reads, POST writes, Async jobs, and Blob uploads down different wired paths automatically.',
+      'Looks at what each request wants to do and sends Reads (GET), Saves (POST), Jobs, and File Uploads down different wires automatically.',
     analogy: 'Like a mailroom sorter sending letters, packages, and urgent memos down separate chutes.',
-    realWorldExamples: 'Express Router, Cloudflare Workers Router, Envoy',
+    realWorldExamples: 'HTTP Router, Express Router, Envoy',
     baseCostNote: '$2/mo + routing',
   },
   loadbalancer: {
-    name: 'Load Balancer',
-    shortDesc: 'Balances across workers',
+    name: 'Traffic Splitter',
+    shortDesc: 'Shares traffic across workers',
     category: 'routing',
     summary:
-      'Spreads incoming traffic evenly across multiple wired Compute nodes (Round-Robin or Least-Busy) and automatically skips offline or crashed machines.',
+      'Spreads incoming requests evenly across multiple connected Workers ("Load Balancer") and automatically skips any worker that is offline or crashed.',
     analogy: 'Like a host seating guests evenly across open tables.',
-    realWorldExamples: 'AWS ALB, Cloudflare Load Balancer, HAProxy',
+    realWorldExamples: 'Load Balancer (ALB), HAProxy, Cloudflare LB',
     baseCostNote: '$8/mo fixed',
   },
   breaker: {
-    name: 'Circuit Breaker',
-    shortDesc: 'Trips OPEN on failures',
+    name: 'Safety Switch',
+    shortDesc: 'Trips open if servers crash',
     category: 'routing',
     summary:
-      'Monitors downstream errors and retries transient glitches. If a downstream server crashes repeatedly, it trips OPEN to fail fast and give the server time to recover.',
+      'Watches for errors from servers behind it (a "Circuit Breaker"). If a server crashes repeatedly, it flips OPEN to fail fast and give that server time to recover.',
     analogy: 'Like a home electrical breaker that flips off before overloaded wires catch fire.',
-    realWorldExamples: 'Envoy Circuit Breaking, Resilience4j, Polly',
+    realWorldExamples: 'Circuit Breaker, Envoy, Resilience4j',
     baseCostNote: '$2/mo',
   },
   serverless: {
-    name: 'Serverless Worker',
-    shortDesc: '$0 idle · Cold Start boot',
+    name: 'Cloud Worker',
+    shortDesc: '$0 when idle · Wakes on demand',
     category: 'compute',
     summary:
-      'Stateless micro-computer that runs backend code on demand. Sleeps at $0/mo when idle, pays a brief Cold Start boot delay when waking, then stays Warm.',
-    analogy: 'Like a pop-up stall that packs away when quiet and takes a moment to heat the grill.',
-    realWorldExamples: 'Cloudflare Workers, AWS Lambda, Vercel Functions',
-    baseCostNote: '$0/mo idle · pay-per-call',
+      'An on-demand mini-computer ("Serverless Function") that runs your app code. It sleeps at $0/mo when quiet, takes a moment to wake up ("Cold Start"), then stays fast while warm.',
+    analogy: 'Like a pop-up food stall that packs away when quiet and takes a moment to heat the grill.',
+    realWorldExamples: 'Serverless Functions (AWS Lambda, Cloudflare Workers)',
+    baseCostNote: '$0/mo idle · pay-per-use',
   },
   server: {
-    name: 'Always-On Server',
-    shortDesc: '0ms boot · Fixed cost · Can OOM',
+    name: 'Always-On PC',
+    shortDesc: 'Instant response · Fixed $28/mo',
     category: 'compute',
     summary:
-      'A dedicated container/VM running 24/7. Zero cold starts and higher concurrency, but costs a fixed monthly fee even when idle—and OOM-crashes if overloaded past 100% CPU!',
+      'A dedicated computer running 24/7. Zero wake-up delay and handles more traffic at once, but costs a fixed monthly bill even when idle—and crashes if overloaded past 100% CPU!',
     analogy: 'Like a full-time kitchen always open—instant service, fixed rent, but gets overwhelmed if too many orders hit at once.',
-    realWorldExamples: 'Northflank Container, Fly.io VM, EC2, Express Node',
+    realWorldExamples: 'Always-On Server, Northflank Container, AWS EC2',
     baseCostNote: '$28/mo fixed (always on)',
   },
   queue: {
-    name: 'Message Queue',
-    shortDesc: 'FIFO buffer + retries',
+    name: 'Task Queue',
+    shortDesc: 'Buffers slow background jobs',
     category: 'async',
     summary:
-      'Buffers background jobs, immediately replies "202 Queued", drains work steadily to downstream consumers, and forwards poison pills to a wired DLQ. Overflows if nothing drains it!',
+      'Holds slow background tasks in a line (a "Message Queue"). Replies "202 Queued" right away so users never wait, then drains tasks steadily—and sends broken jobs to the Failed Jobs Bin.',
     analogy: 'Like a ticket rail in a kitchen so the cashier can keep taking orders while cooks work steadily.',
-    realWorldExamples: 'Amazon SQS, Cloudflare Queues, RabbitMQ, BullMQ',
-    baseCostNote: '$4/mo + per message',
+    realWorldExamples: 'Message Queue (Amazon SQS, RabbitMQ, BullMQ)',
+    baseCostNote: '$4/mo + per job',
   },
   dlq: {
-    name: 'Dead-Letter Queue',
-    shortDesc: 'Quarantines poison pills',
+    name: 'Failed Jobs Bin',
+    shortDesc: 'Catches broken jobs for retry',
     category: 'async',
     summary:
-      'A dedicated holding queue for failed "poison pill" jobs that exceeded max retries, letting you inspect, fix, and replay them safely without blocking healthy traffic.',
-    analogy: 'Like a "problem packages" bin at the post office so one unreadable address does not halt the whole conveyor.',
-    realWorldExamples: 'SQS DLQ, Kafka Dead-Letter Topic, BullMQ Failed Set',
+      'A safe quarantine bin (a "Dead-Letter Queue") for broken jobs that failed all retries, so they do not clog healthy tasks—and you can fix and replay them later.',
+    analogy: 'Like a "problem packages" bin at the post office so one unreadable address does not stop the conveyor.',
+    realWorldExamples: 'Dead-Letter Queue (DLQ), SQS DLQ',
     baseCostNote: '$2/mo',
   },
   sqlite_primary: {
-    name: 'SQLite Primary',
-    shortDesc: 'Real WASM DB · WAL writes',
+    name: 'Main Database',
+    shortDesc: 'Real live SQLite · Saves data',
     category: 'data',
     summary:
-      'Your real in-browser SQLite WebAssembly source-of-truth database. Executes real SQL, acquires write locks, appends Write-Ahead Log (WAL) frames, and streams WAL syncs to wired replicas.',
+      'Your real live SQL database (powered by in-browser SQLite). Every Save (POST) lands here first, acquires a brief safety lock, logs the change, and syncs updates to any connected Read-Only Copy.',
     analogy: 'Like the master ledger book where every sale must be written first before copies go out.',
-    realWorldExamples: 'Turso / libSQL Primary, LiteFS Primary, Cloudflare D1',
-    baseCostNote: '$15/mo + writes',
+    realWorldExamples: 'SQLite Primary, Turso, PostgreSQL Primary',
+    baseCostNote: '$15/mo + saves',
   },
   sqlite_replica: {
-    name: 'SQLite Edge Replica',
-    shortDesc: 'Real WASM DB · Read-Only',
+    name: 'Read-Only Copy',
+    shortDesc: 'Fast database copy · Reads only',
     category: 'data',
     summary:
-      'A separate real SQLite WASM read-only copy placed at the edge. Fast for SELECT reads—but crashes with SQLITE_READONLY if you wire POST writes into it, and goes stale without a WAL Sync wire!',
-    analogy: 'Like a local branch copy of a catalog: fast to read, cannot be edited directly.',
-    realWorldExamples: 'Turso Embedded Replicas, LiteFS Edge, Read Replicas',
-    baseCostNote: '$9/mo per edge node',
+      'A separate real live SQLite copy kept close to users for fast Reads ("Read Replica"). Cannot accept Saves directly (crashes with READONLY!) and needs a SYNC wire from Main Database to stay fresh.',
+    analogy: 'Like a local branch copy of a catalog: super fast to read, cannot be edited directly.',
+    realWorldExamples: 'SQLite Read Replica, Turso Edge Replica',
+    baseCostNote: '$9/mo per copy',
   },
   blob: {
-    name: 'Object / Blob Store',
-    shortDesc: 'Stores heavy media files',
+    name: 'File Storage',
+    shortDesc: 'Stores large photos & videos',
     category: 'data',
     summary:
-      'Cheap, durable storage for large files (images, PDFs, videos). Handles file uploads without bloating SQLite—but rejects raw SQL queries.',
+      'Cheap storage built for big files like images, PDFs, and videos ("Object / Blob Storage"). Keeps heavy files out of your database—and rejects regular database queries.',
     analogy: 'Like a warehouse for bulky boxes so your office filing cabinet stays clean.',
-    realWorldExamples: 'Cloudflare R2, Amazon S3, Vercel Blob',
+    realWorldExamples: 'Amazon S3, Cloudflare R2, Vercel Blob',
     baseCostNote: '$3/mo + GB stored',
   },
 };
@@ -189,86 +189,86 @@ export const SPRITE_GUIDES: Record<NodeKind, SpriteGuide> = {
 export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
   tutorial_simple: {
     id: 'tutorial_simple',
-    title: 'Simple Backend Tutorial (4 Parts)',
+    title: 'Guided Tutorial (4 Parts)',
     whatItDemonstrates:
-      'A clean, uncluttered 4-piece backend so you can clearly see how a real request travels from User → Gateway → Compute → SQLite and back!',
+      'A clean 4-computer starter backend so you can see how a request travels from User Device → Traffic Gate → Cloud Worker → Main Database and back!',
     whatChangesAutomatically:
-      'Places just 4 computers in a straight line: Client App → API Gateway → Serverless Worker → SQLite Primary.',
+      'Places 4 computers in a straight line so everything is easy to follow.',
     whatToWatch: [
-      'Complete the 4 interactive Tutorial Steps at the top of the canvas to learn reads, writes, real SQL, and caching!',
-      'Once done, try dragging a new part from the Toolbox or jump into v2 Builder / v3 Challenges.',
+      'Follow the 4 quick steps at the top: Read data, Save a real row, inspect the live database, and add Fast Memory!',
+      'Once done, jump into Builder to create your own backend or test yourself in Challenges.',
     ],
   },
   sandbox: {
     id: 'sandbox',
-    title: 'v1 Classic Lab (Editable)',
+    title: 'Full Backend Demo (Editable)',
     whatItDemonstrates:
-      'The complete pre-wired serverless backend. You can still drag new parts from the toolbox, cut wires, or rewire anything to experiment!',
+      'A complete production backend with rate limiting, fast memory caching, traffic splitting, cloud workers, background queues, and live database replication.',
     whatChangesAutomatically:
-      'Loads all 9 classic backend computers wired end-to-end with healthy defaults.',
+      'Loads all 9 core computers wired together—and you can freely add parts, cut wires, or rewire anything!',
     whatToWatch: [
-      'Try cutting a wire (click a wire → Cut) or dragging an Auth/JWT node into the pipeline!',
-      'Fire POST Write to watch real SQLite rows insert & WAL frames replicate to Edge Replica.',
+      'Try cutting any wire (click a wire → Cut) or dragging a Login Check into the path!',
+      'Click Save (POST) to insert a real database row and watch the sync packet update the Read-Only Copy.',
     ],
   },
   blank_builder: {
     id: 'blank_builder',
-    title: 'v2 Blank Canvas Builder',
+    title: 'Free-Build Sandbox',
     whatItDemonstrates:
-      'Build a backend completely from scratch! Drag parts from the left Toolbox, connect OUT → IN ports, hit Fire/Burst, and see what works or crashes.',
+      'Design a backend completely from scratch! Drag parts from the left toolbox, wire ports together, fire traffic, and learn from real-world crashes.',
     whatChangesAutomatically:
-      'Clears the canvas to a single Client Traffic node (or add your own) so you design every single hop yourself.',
+      'Starts with just a User Device on a blank field so you design every step yourself.',
     whatToWatch: [
-      'Try a bad wiring first! Wire Client directly → SQLite Primary (or POST → Replica) to see real backend crash diagnostics.',
-      'Then build a clean pipeline: Client → Gateway → Auth → Router → Compute → SQLite Primary + Replica!',
+      'Try wiring something "wrong" on purpose (like User Device straight to Main Database) to see the live crash diagnosis!',
+      'Then build a clean pipeline: User → Traffic Gate → Login Check → Cloud Worker → Main Database!',
     ],
   },
   cold_start_storm: {
     id: 'cold_start_storm',
-    title: 'Cold Start Storm',
+    title: 'Waking Sleeping Workers',
     whatItDemonstrates:
-      'Serverless functions scaled to zero (SLEEPING): compare their $0 idle cost + boot penalty against adding an Always-On Server ($28/mo, 0ms boot).',
+      'Cloud Workers sleep at $0/mo when quiet, so the first traffic burst pays a short wake-up delay ("Cold Start")—unlike an Always-On PC ($28/mo, 0ms delay).',
     whatChangesAutomatically:
-      'Forces all Serverless Workers to SLEEPING, bypasses Edge Cache, and fires a 6-request burst.',
+      'Puts all Cloud Workers to sleep, turns off Fast Memory, and fires a 6-request burst.',
     whatToWatch: [
-      'Watch FN WORKER #1 & #2 boot (COLD BOOT amber bar) then handle follow-up calls fast.',
-      'Drag an Always-On Server from the Toolbox & wire it to Load Balancer to see instant 0ms response vs higher cloud cost!',
+      'Watch Cloud Worker #1 & #2 wake up (amber bar) then handle follow-up calls fast while warm.',
+      'Try dragging an Always-On PC from the toolbox to compare instant speed vs higher monthly cost!',
     ],
   },
   sqlite_wal_sync: {
     id: 'sqlite_wal_sync',
-    title: 'SQLite WAL & Edge Partition',
+    title: 'Database Copy & Outage',
     whatItDemonstrates:
-      'Eventual consistency & Write-Ahead Logging: Primary takes real SQL writes while Replica is partitioned, creating real stale reads until healed.',
+      'How a Main Database keeps a Read-Only Copy in sync—and what happens ("stale data") when the network link between them breaks!',
     whatChangesAutomatically:
-      'Partitions SQLite Edge Replica, runs 4 real SQL INSERTs on Primary, then sends a read to Replica.',
+      'Breaks the Sync wire to the Read-Only Copy, saves 4 real rows on Main Database, then reads from the out-of-date copy.',
     whatToWatch: [
-      'Compare real table row counts on SQLite Primary vs SQLite Replica.',
-      'Click "Heal Partition & Sync" on Replica and watch buffered WAL frames catch up!',
+      'Click Main Database vs Read-Only Copy to compare their real row counts!',
+      'Click "Heal Outage & Sync" on the Read-Only Copy to watch queued updates fly across and catch up.',
     ],
   },
   rate_limit_cache: {
     id: 'rate_limit_cache',
-    title: 'Rate Limit & Cache Shield',
+    title: 'Traffic Spike & Fast Memory',
     whatItDemonstrates:
-      'Token Bucket rate limiting (429 drops) paired with Edge Cache (6ms hits) protecting SQLite from burst traffic.',
+      'How a Traffic Gate blocks overwhelming spikes ("429 Too Busy") while Fast Memory serves repeat reads in ~6ms without touching the database.',
     whatChangesAutomatically:
-      'Tightens API Gateway to 5 tokens (1.5/s refill), turns Edge Cache ON, and fires 10 rapid reads.',
+      'Lowers Traffic Gate to 5 tokens, turns Fast Memory ON, and fires 10 rapid reads.',
     whatToWatch: [
-      'Watch excess requests bounce back as red 429 LIMIT packets.',
-      'Inspect Edge Cache to watch live TTL bars count down.',
+      'Watch extra requests bounce back as red 429 blocks once the tokens run out.',
+      'Click Fast Memory to see saved items with live countdown timers.',
     ],
   },
   queue_dlq_spike: {
     id: 'queue_dlq_spike',
-    title: 'Async Queue & Poison Pill',
+    title: 'Background Queue & Broken Job',
     whatItDemonstrates:
-      'Decoupling background work (instant 202 Accepted) and isolating failing poison pills into a Dead-Letter Queue (DLQ).',
+      'How a Task Queue replies instantly ("202 Queued") for slow work and isolates corrupt "broken jobs" into a Failed Jobs Bin so healthy jobs keep moving.',
     whatChangesAutomatically:
-      'Sends 3 normal async jobs + 1 corrupt Poison Pill into the Async Queue.',
+      'Sends 3 healthy background jobs plus 1 broken job into the Task Queue.',
     whatToWatch: [
-      'Watch the client immediately get 202 QUEUED before SQLite writes.',
-      'Inspect Async Queue (or wire a standalone DLQ piece!) and click Fix & Replay.',
+      'Notice the User Device gets an instant 202 reply before the database even saves the row.',
+      'Click Task Queue (or wire a Failed Jobs Bin) to watch retries fail and hit "Fix & Replay"!',
     ],
   },
 };
@@ -277,66 +277,66 @@ export function describeLink(link: SimLink, fromLabel: string, toLabel: string):
   switch (link.kind) {
     case 'http':
       return {
-        title: `${fromLabel} → ${toLabel} (HTTP Traffic)`,
+        title: `${fromLabel} → ${toLabel} (App Traffic)`,
         plainEnglish:
-          'Carries incoming HTTP requests (GET, POST, Async, Blob) forward through edge, auth, or routing layers.',
-        packetTypes: 'GET, POST, JOB, UPLOAD',
+          'Carries user requests (Reads, Saves, Jobs, and File Uploads) forward through security and routing layers.',
+        packetTypes: 'Read (GET), Save (POST), Job, File Upload',
       };
     case 'cache':
       return {
-        title: `${fromLabel} → ${toLabel} (Cache Path)`,
+        title: `${fromLabel} → ${toLabel} (Fast Memory Path)`,
         plainEnglish:
-          'Checks Edge Cache for fast ~6ms hits, or forwards Cache Misses downstream to compute and databases.',
-        packetTypes: 'CHK Cache, MISS Fallback, 200 HIT',
+          'Checks Fast Memory for an instant ~6ms answer, or forwards misses to fetch fresh data from the database.',
+        packetTypes: 'Memory Check, Cache Miss, 200 Instant Hit',
       };
     case 'compute':
       return {
-        title: `${fromLabel} → ${toLabel} (Compute Dispatch)`,
+        title: `${fromLabel} → ${toLabel} (Worker Call)`,
         plainEnglish:
-          'Routes application requests into a Serverless Function or Always-On Server to run business logic.',
-        packetTypes: 'Routed GET / POST compute invocations',
+          'Sends work to a Cloud Worker or Always-On PC so your backend code can process the request.',
+        packetTypes: 'App Read / Save requests',
       };
     case 'queue':
       return {
-        title: `${fromLabel} → ${toLabel} (Async Queue Path)`,
+        title: `${fromLabel} → ${toLabel} (Background Job Path)`,
         plainEnglish:
-          'Enqueues background jobs into a FIFO queue so users get an instant 202 reply while work drains safely.',
-        packetTypes: 'JOB events, POISON pills',
+          'Drops background tasks into a Task Queue so users get an instant "202 Queued" reply while work drains safely.',
+        packetTypes: 'Background Jobs, Broken Jobs',
       };
     case 'dlq':
       return {
-        title: `${fromLabel} → ${toLabel} (Dead-Letter Overflow)`,
+        title: `${fromLabel} → ${toLabel} (Failed Jobs Route)`,
         plainEnglish:
-          'Forwards failed poison-pill messages that exceeded max retries into a dedicated Dead-Letter Queue for inspection & replay.',
-        packetTypes: 'DLQ failed jobs',
+          'Moves broken jobs that failed all retries into the Failed Jobs Bin so they do not clog healthy tasks.',
+        packetTypes: 'Failed / Broken Jobs',
       };
     case 'sql_write':
       return {
-        title: `${fromLabel} → ${toLabel} (SQLite Write / Mutation)`,
+        title: `${fromLabel} → ${toLabel} (Database Save)`,
         plainEnglish:
-          'Sends real SQL INSERT/UPDATE statements into SQLite Primary (acquires write lock + creates WAL frame). Wiring writes into a Read Replica will crash with SQLITE_READONLY!',
-        packetTypes: 'SQL INSERT, SQL UPDATE',
+          'Saves real rows into Main Database (acquires a brief write lock & logs the update). Sending saves to a Read-Only Copy will crash!',
+        packetTypes: 'SQL Save (INSERT / UPDATE)',
       };
     case 'sql_read':
       return {
-        title: `${fromLabel} → ${toLabel} (SQLite Read Query)`,
+        title: `${fromLabel} → ${toLabel} (Database Read)`,
         plainEnglish:
-          'Executes real SQL SELECT queries against SQLite (offloading reads onto an Edge Replica keeps Primary write locks free).',
-        packetTypes: 'SQL SELECT',
+          'Fetches live rows from a database (reading from a Read-Only Copy keeps Main Database free for saves).',
+        packetTypes: 'SQL Read (SELECT)',
       };
     case 'wal':
       return {
-        title: `${fromLabel} → ${toLabel} (WAL Replication Stream)`,
+        title: `${fromLabel} → ${toLabel} (Database Sync Stream)`,
         plainEnglish:
-          'Streams committed Write-Ahead Log (WAL) frames from SQLite Primary to SQLite Edge Replica so both real SQLite databases stay in sync.',
-        packetTypes: 'WAL #1, WAL #2... frames',
+          'Streams every saved change (WAL log frames) from Main Database to Read-Only Copy so both live databases stay identical.',
+        packetTypes: 'Sync #1, Sync #2... updates',
       };
     default:
       return {
-        title: `${fromLabel} → ${toLabel} (Custom Pipeline Wire)`,
+        title: `${fromLabel} → ${toLabel} (Custom Wire)`,
         plainEnglish:
-          'Player-wired connection carrying packets from source to destination. Incompatible combinations will trigger live backend crash diagnostics!',
-        packetTypes: 'All routed packets',
+          'Custom wire connecting two parts. Incompatible links trigger realistic backend crash diagnostics so you learn why!',
+        packetTypes: 'Routed traffic',
       };
   }
 }

@@ -216,10 +216,10 @@ export const App: React.FC = () => {
     setShowHome(false);
     reportChange(
       mode === 'v3_challenges'
-        ? 'Entered v3 Challenge Mode! Build a backend that meets every SLA goal, then press Start SLA Wave!'
+        ? 'Entered Challenges! Build a backend that hits every goal, then press Start Wave!'
         : mode === 'v2_builder'
-        ? 'Switched to v2 Blank Builder! Drag parts, wire typed ports, pan/zoom freely, and test crashes!'
-        : 'Switched to v1 Classic Lab (editable!).'
+        ? 'Switched to Builder! Drag parts from the left toolbox, wire ports freely, and test crashes!'
+        : 'Switched to Lab! Explore ready-made demos or edit them live.'
     );
   };
 

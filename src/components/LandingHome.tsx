@@ -48,17 +48,17 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
         <div className="home-topbar">
           <div className="brand-badge">
             <Sparkles size={15} />
-            <span className="pixel-heading text-xs">LSSLSI v3</span>
+            <span className="pixel-heading text-xs">Backend Sim</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`status-pill ${sqliteReady ? 'pill-ok' : 'pill-warn'}`}>
-              <Database size={11} /> {sqliteReady ? 'SQLite WASM Ready' : 'Loading SQLite...'}
+              <Database size={11} /> {sqliteReady ? 'Live Database Ready' : 'Loading Database...'}
             </span>
             <span className={`status-pill ${expressOnline ? 'pill-ok' : 'pill-muted'}`}>
-              {expressOnline ? 'Express .sqlite Sync ON' : 'Browser SQLite Local'}
+              {expressOnline ? 'Cloud Saves Active' : 'Browser Saves Only'}
             </span>
             <button type="button" className="pixel-btn pixel-btn-xs" onClick={onOpenSaveManager}>
-              <FolderOpen size={12} /> SQL Saves ({saveSlots.length})
+              <FolderOpen size={12} /> Saves ({saveSlots.length})
             </button>
           </div>
         </div>
@@ -66,26 +66,26 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
         {/* Hero Banner */}
         <section className="home-hero">
           <div className="home-hero-copy">
-            <div className="home-eyebrow">INTERACTIVE BACKEND BUILDER &amp; LIVE SQLITE SANDBOX</div>
+            <div className="home-eyebrow">INTERACTIVE BACKEND SANDBOX &amp; SIMULATOR</div>
             <h1 className="pixel-heading home-title">
-              BUILD, WIRE &amp; CRASH REAL BACKENDS
+              Build, Wire &amp; Test How Apps Work Behind the Scenes
             </h1>
             <p className="home-lead">
-              No coding required. Drag pixel-art backend computers onto an open field, wire their ports together, watch
-              packets flow through real in-browser <b>SQLite WebAssembly</b> databases, and learn why real backend
-              architectures work—or melt down.
+              No coding required. Drag backend pieces onto an open canvas, wire them together, watch live{' '}
+              <b>Reads</b> and <b>Saves</b> flow into a real database running right in your browser, and see why real
+              systems stay fast—or crash.
             </p>
 
             <div className="home-hero-actions">
               <button type="button" className="pixel-btn pixel-btn-emerald home-cta-primary" onClick={onStartTutorial}>
                 <GraduationCap size={17} />
-                <span>Play 4-Step Tutorial</span>
+                <span>Start 4-Step Tutorial</span>
                 <ArrowRight size={15} />
               </button>
 
               <button type="button" className="pixel-btn pixel-btn-sky home-cta-secondary" onClick={() => onEnterMode('v2_builder')}>
                 <Wrench size={15} />
-                <span>Open Blank Builder</span>
+                <span>Open Builder</span>
               </button>
 
               {latestSave && (
@@ -93,7 +93,7 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
                   type="button"
                   className="pixel-btn pixel-btn-amber home-cta-secondary"
                   onClick={() => onQuickLoadSave(latestSave.id)}
-                  title={`Load "${latestSave.slotName}" from SQLite game_saves table`}
+                  title={`Load "${latestSave.slotName}"`}
                 >
                   <Play size={14} />
                   <span>Continue: {latestSave.slotName}</span>
@@ -102,52 +102,52 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             </div>
           </div>
 
-          {/* Animated Pixel Pipeline Showcase */}
+          {/* Animated Simple Pipeline Showcase */}
           <div className="home-showcase">
-            <div className="home-showcase-label">LIVE 4-PART BACKEND PIPELINE</div>
+            <div className="home-showcase-label">HOW A SIMPLE BACKEND WORKS</div>
             <div className="home-sprite-row">
               <div className="home-mini-node">
                 <PixelComputerSprite kind="client" size={48} />
-                <span>CLIENT</span>
+                <span>USER</span>
               </div>
               <div className="home-wire-arrow">
-                <span className="home-pkt-dot pkt-sky">GET</span>
+                <span className="home-pkt-dot pkt-sky">READ</span>
               </div>
               <div className="home-mini-node">
                 <PixelComputerSprite kind="gateway" size={48} />
-                <span>GATEWAY</span>
+                <span>GATE</span>
               </div>
               <div className="home-wire-arrow">
-                <span className="home-pkt-dot pkt-amber">FN</span>
+                <span className="home-pkt-dot pkt-amber">CODE</span>
               </div>
               <div className="home-mini-node">
                 <PixelComputerSprite kind="serverless" size={48} />
                 <span>WORKER</span>
               </div>
               <div className="home-wire-arrow">
-                <span className="home-pkt-dot pkt-emerald">SQL</span>
+                <span className="home-pkt-dot pkt-emerald">SAVE</span>
               </div>
               <div className="home-mini-node">
                 <PixelComputerSprite kind="sqlite_primary" size={48} />
-                <span>SQLITE</span>
+                <span>DATABASE</span>
               </div>
             </div>
             <div className="home-showcase-foot">
-              Real <code>sql.js</code> WASM · True Return Paths · 15 Parts · SQLite Game Saves
+              15 Building Blocks · Real In-Browser SQL Database · Instant Crash Explanations
             </div>
           </div>
         </section>
 
-        {/* 4 Mode Cards */}
+        {/* 4 Clean Mode Cards */}
         <section className="home-modes-grid">
           <button type="button" className="home-mode-card card-tutorial" onClick={onStartTutorial}>
             <div className="home-card-icon bg-emerald-600 text-white">
               <GraduationCap size={18} />
             </div>
-            <div className="pixel-heading text-xs mb-1">0. SIMPLE TUTORIAL</div>
+            <div className="pixel-heading text-xs mb-1">Tutorial</div>
             <p className="text-[11px] opacity-80 leading-snug mb-2">
-              New to backends? Start with just 4 computers and a live auto-checking walkthrough: GET read, POST SQL
-              write, inspect tables, and add caching.
+              Brand new to backends? Start with 4 simple computers and a quick 4-step checklist to learn reads, saves,
+              databases, and fast memory.
             </p>
             <div className="home-card-cta text-emerald-700">
               Start Tutorial <ArrowRight size={12} />
@@ -158,13 +158,13 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             <div className="home-card-icon bg-slate-800 text-white">
               <Layers size={18} />
             </div>
-            <div className="pixel-heading text-xs mb-1">1. v1 CLASSIC LAB</div>
+            <div className="pixel-heading text-xs mb-1">Lab</div>
             <p className="text-[11px] opacity-80 leading-snug mb-2">
-              5 pre-built backend scenarios (Cold Start Storm, SQLite WAL Partition, Rate Limit Shield, Poison Pill DLQ)—all
-              fully editable!
+              Explore ready-made backend demos (traffic spikes, waking workers, database outages, broken jobs)—and edit
+              any of them live!
             </p>
             <div className="home-card-cta text-sky-600">
-              Explore Scenarios <ArrowRight size={12} />
+              Open Lab <ArrowRight size={12} />
             </div>
           </button>
 
@@ -172,13 +172,13 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             <div className="home-card-icon bg-sky-700 text-white">
               <Wrench size={18} />
             </div>
-            <div className="pixel-heading text-xs mb-1">2. v2 BLANK BUILDER</div>
+            <div className="pixel-heading text-xs mb-1">Builder</div>
             <p className="text-[11px] opacity-80 leading-snug mb-2">
-              Total freedom on a pannable canvas. Wire any of 15 backend parts together, track your monthly cloud bill,
-              and trigger realistic crashes.
+              Start on an open canvas with total freedom. Wire any of 15 backend parts, track monthly cloud costs, and
+              experiment without breaking real servers.
             </p>
             <div className="home-card-cta text-sky-600">
-              Build Freehand <ArrowRight size={12} />
+              Open Builder <ArrowRight size={12} />
             </div>
           </button>
 
@@ -187,34 +187,32 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
               <Trophy size={18} />
             </div>
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="pixel-heading text-xs">3. v3 CHALLENGES</span>
+              <span className="pixel-heading text-xs">Challenges</span>
               <span className="home-star-badge">
                 <Star size={10} fill="#ca8a04" color="#ca8a04" /> {totalStars}/{maxStars}
               </span>
             </div>
             <p className="text-[11px] opacity-80 leading-snug mb-2">
-              6 escalating backend engineering levels with live SLA goals, timed traffic waves, security attacks, and
-              budget star grading.
+              6 escalating backend missions with real traffic waves, intruder attacks, budget caps, and 1–3 star
+              ratings.
             </p>
             <div className="home-card-cta text-amber-700">
-              Play Missions <ArrowRight size={12} />
+              Play Challenges <ArrowRight size={12} />
             </div>
           </button>
         </section>
 
-        {/* SQLite Save System Footer Banner */}
+        {/* Save System Footer Banner */}
         <section className="home-save-banner">
           <div className="flex items-center gap-2.5">
             <Database size={18} className="text-sky-600 flex-shrink-0" />
             <div className="text-[11px] leading-snug">
-              <b>Powered by Real SQLite Saves:</b> Your custom blueprints &amp; challenge stars are stored inside a real{' '}
-              <code>lsslsi-saves.sqlite</code> database using SQL (<code>game_saves</code> &amp;{' '}
-              <code>challenge_progress</code> tables). You can inspect the SQL tables or export your <code>.sqlite</code>{' '}
-              file anytime!
+              <b>Real Database Saves &amp; Shareable Links:</b> Every custom backend you build is saved inside a real
+              SQLite file—and you can share any design with a single link!
             </div>
           </div>
           <button type="button" className="pixel-btn pixel-btn-sm pixel-btn-sky flex-shrink-0" onClick={onOpenSaveManager}>
-            <FolderOpen size={13} /> Manage SQL Saves ({saveSlots.length})
+            <FolderOpen size={13} /> Manage Saves ({saveSlots.length})
           </button>
         </section>
       </div>

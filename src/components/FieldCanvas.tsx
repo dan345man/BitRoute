@@ -77,10 +77,10 @@ interface PortSpec {
 function getOutputPorts(kind: NodeKind): PortSpec[] {
   if (kind === 'router') {
     return [
-      { name: 'get', label: 'GET', color: '#0284c7', yOffsetPct: 22, yOffsetPx: -30 },
-      { name: 'post', label: 'POST', color: '#d97706', yOffsetPct: 44, yOffsetPx: -8 },
+      { name: 'get', label: 'READ', color: '#0284c7', yOffsetPct: 22, yOffsetPx: -30 },
+      { name: 'post', label: 'SAVE', color: '#d97706', yOffsetPct: 44, yOffsetPx: -8 },
       { name: 'job', label: 'JOB', color: '#7c3aed', yOffsetPct: 66, yOffsetPx: 14 },
-      { name: 'blob', label: 'BLOB', color: '#65a30d', yOffsetPct: 86, yOffsetPx: 34 },
+      { name: 'blob', label: 'FILE', color: '#65a30d', yOffsetPct: 86, yOffsetPx: 34 },
     ];
   }
   if (kind === 'cache') {
@@ -89,11 +89,11 @@ function getOutputPorts(kind: NodeKind): PortSpec[] {
   if (kind === 'queue') {
     return [
       { name: 'out', label: 'OUT', color: '#22c55e', yOffsetPct: 36, yOffsetPx: -16 },
-      { name: 'dlq', label: 'DLQ', color: '#e11d48', yOffsetPct: 72, yOffsetPx: 22 },
+      { name: 'dlq', label: 'FAIL', color: '#e11d48', yOffsetPct: 72, yOffsetPx: 22 },
     ];
   }
   if (kind === 'sqlite_primary') {
-    return [{ name: 'wal', label: 'WAL', color: '#eab308', yOffsetPct: 50, yOffsetPx: 0 }];
+    return [{ name: 'wal', label: 'SYNC', color: '#eab308', yOffsetPct: 50, yOffsetPx: 0 }];
   }
   return [{ name: 'out', label: '', color: '#22c55e', yOffsetPct: 50, yOffsetPx: 0 }];
 }
@@ -1018,18 +1018,38 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
           <div className="field-quick-launch">
             <span className="quick-launch-label">
-              <Sparkles size={12} /> FIRE:
+              <Sparkles size={12} /> SEND:
             </span>
-            <button type="button" className="pixel-btn pixel-btn-sky pixel-btn-sm" onClick={() => onQuickFire('read')}>
-              GET
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-sky pixel-btn-sm"
+              onClick={() => onQuickFire('read')}
+              title="Read data (GET request)"
+            >
+              Read
             </button>
-            <button type="button" className="pixel-btn pixel-btn-amber pixel-btn-sm" onClick={() => onQuickFire('write')}>
-              POST
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-amber pixel-btn-sm"
+              onClick={() => onQuickFire('write')}
+              title="Save new data (POST request)"
+            >
+              Save
             </button>
-            <button type="button" className="pixel-btn pixel-btn-violet pixel-btn-sm" onClick={() => onQuickFire('async')}>
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-violet pixel-btn-sm"
+              onClick={() => onQuickFire('async')}
+              title="Start a background task (Async Job)"
+            >
               Job
             </button>
-            <button type="button" className="pixel-btn pixel-btn-emerald pixel-btn-sm" onClick={() => onQuickFire('blob')}>
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-emerald pixel-btn-sm"
+              onClick={() => onQuickFire('blob')}
+              title="Upload a large media file"
+            >
               Upload
             </button>
           </div>

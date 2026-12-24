@@ -273,43 +273,43 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
         {node.kind === 'client' && (
           <div className="space-y-3">
             <div className="inspector-section">
-              <div className="section-label">FIRE REQUESTS FROM THIS CLIENT</div>
+              <div className="section-label">SEND REQUESTS FROM THIS DEVICE</div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   className="pixel-btn pixel-btn-sky pixel-btn-xs"
                   onClick={() => {
                     onSendRequest({ type: 'read', fromNodeId: node.id });
-                    onReportChange('Sent GET Read along your wired pipeline.');
+                    onReportChange('Sent a Read (GET) request along your wired pipeline.');
                   }}
                 >
-                  GET Read
+                  Read Data (GET)
                 </button>
                 <button
                   className="pixel-btn pixel-btn-amber pixel-btn-xs"
                   onClick={() => {
                     onSendRequest({ type: 'write', fromNodeId: node.id });
-                    onReportChange('Sent POST SQL Write along your wired pipeline.');
+                    onReportChange('Sent a Save (POST) request to write a real row into your database.');
                   }}
                 >
-                  POST Write
+                  Save Data (POST)
                 </button>
                 <button
                   className="pixel-btn pixel-btn-violet pixel-btn-xs"
                   onClick={() => {
                     onSendRequest({ type: 'async', fromNodeId: node.id });
-                    onReportChange('Sent Async Job along your wired pipeline.');
+                    onReportChange('Sent a Background Job (Async task) along your pipeline.');
                   }}
                 >
-                  Async Job
+                  Background Job
                 </button>
                 <button
                   className="pixel-btn pixel-btn-emerald pixel-btn-xs"
                   onClick={() => {
                     onSendRequest({ type: 'blob', fromNodeId: node.id });
-                    onReportChange('Sent File Upload (Blob): route to Blob Storage to avoid bloating SQLite!');
+                    onReportChange('Sent a File Upload — route to File Storage to keep your database clean!');
                   }}
                 >
-                  File Upload
+                  Upload File
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5 mt-1.5">
@@ -317,19 +317,19 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   className="pixel-btn pixel-btn-red pixel-btn-xs"
                   onClick={() => {
                     onSendRequest({ type: 'write', fromNodeId: node.id, unauthenticated: true });
-                    onReportChange('Sent Unauthenticated POST (NO JWT): Auth Verifier blocks with 401; without Auth, it breaches SQLite!');
+                    onReportChange('Sent an Unverified Save (Intruder): Login Check blocks with 401; without it, they breach your database!');
                   }}
                 >
-                  Unauth POST (Attack)
+                  Intruder Save (No Login)
                 </button>
                 <button
                   className="pixel-btn pixel-btn-red pixel-btn-xs"
                   onClick={() => {
                     onSendBurst(10, 'mixed');
-                    onReportChange('Fired 10x Mixed Burst to stress-test your wired architecture!');
+                    onReportChange('Sent a 10x Traffic Spike to stress-test your wired backend!');
                   }}
                 >
-                  <Zap size={11} /> 10x Burst
+                  <Zap size={11} /> 10x Traffic Spike
                 </button>
               </div>
             </div>
@@ -1151,7 +1151,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
         {/* 15. SQLITE REPLICA */}
         {node.sqliteReplica && (
           <div className="inspector-section space-y-2">
-            <div className="section-label">EDGE REPLICA (READ-ONLY)</div>
+            <div className="section-label">READ-ONLY COPY (FAST READS)</div>
             <button
               className={`pixel-btn pixel-btn-xs w-full ${
                 node.sqliteReplica.partitioned ? 'pixel-btn-emerald' : 'pixel-btn-red'
@@ -1159,16 +1159,16 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
               onClick={() => {
                 const was = node.sqliteReplica!.partitioned;
                 onTogglePartition(node.id);
-                onReportChange(was ? 'Healed Network Partition — syncing buffered WAL frames!' : 'Network Partition ENABLED — Replica will serve stale reads!');
+                onReportChange(was ? 'Healed Network Outage — syncing waiting updates!' : 'Network Outage ENABLED — Copy will return out-of-date data!');
               }}
             >
               {node.sqliteReplica.partitioned ? (
                 <>
-                  <Wifi size={12} /> Heal Partition ({node.sqliteReplica.pendingFrames.length} WAL)
+                  <Wifi size={12} /> Heal Outage &amp; Sync ({node.sqliteReplica.pendingFrames.length} pending)
                 </>
               ) : (
                 <>
-                  <WifiOff size={12} /> Simulate Network Partition
+                  <WifiOff size={12} /> Simulate Network Outage
                 </>
               )}
             </button>

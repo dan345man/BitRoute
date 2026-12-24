@@ -76,7 +76,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Home">
           <Home size={14} />
           <Cpu size={14} />
-          <span className="pixel-heading text-xs">LSSLSI</span>
+          <span className="pixel-heading text-xs">Home</span>
         </button>
 
         {/* Mobile/Tablet Drawer Triggers */}
@@ -99,31 +99,31 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span>Inspect</span>
         </button>
 
-        {/* 3-Mode Switcher: v1 Scenarios | v2 Blank Builder | v3 Challenges */}
+        {/* Clean 3-Mode Switcher: Lab | Builder | Challenges */}
         <div className="mode-switcher">
           <button
             type="button"
             className={`mode-btn ${snapshot.mode === 'v1_scenarios' ? 'mode-active' : ''}`}
             onClick={() => onSetMode('v1_scenarios')}
-            title="v1 Classic Scenarios (editable)"
+            title="Lab: Explore ready-made backend demos (editable)"
           >
             <Layers size={11} />
-            <span>v1 Lab</span>
+            <span>Lab</span>
           </button>
           <button
             type="button"
             className={`mode-btn ${snapshot.mode === 'v2_builder' ? 'mode-active-v2' : ''}`}
             onClick={() => onSetMode('v2_builder')}
-            title="v2 Blank Canvas Sandbox"
+            title="Builder: Build your own backend from a blank canvas"
           >
             <Wrench size={11} />
-            <span>v2 Builder</span>
+            <span>Builder</span>
           </button>
           <button
             type="button"
             className={`mode-btn ${snapshot.mode === 'v3_challenges' ? 'mode-active-v3' : ''}`}
             onClick={() => onSetMode('v3_challenges')}
-            title="v3 Challenge Levels with SLA & Budget Grading"
+            title="Challenges: 6 backend missions with goals & stars"
           >
             <Trophy size={11} />
             <span>Challenges</span>

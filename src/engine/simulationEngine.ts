@@ -40,45 +40,45 @@ const SAMPLE_TOPICS = ['order.receipt', 'audit.log', 'webhook.dispatch', 'analyt
 export const DEFAULT_SCENARIOS: ScenarioPreset[] = [
   {
     id: 'tutorial_simple',
-    name: 'Simple Tutorial (4 Parts)',
+    name: 'Guided Tutorial (4 Parts)',
     badge: 'TUTORIAL',
-    description: 'Clean 4-computer beginner backend (Client → Gateway → Worker → SQLite) with interactive step checklist.',
-    stepsHint: 'Follow the 4 steps on the canvas: fire GET, fire POST, inspect SQLite rows, and add an Edge Cache!',
+    description: 'Clean 4-computer starter backend with an interactive step-by-step checklist.',
+    stepsHint: 'Follow the 4 steps: Read data, Save a row, inspect Main Database, and add Fast Memory!',
   },
   {
     id: 'sandbox',
-    name: 'Open Sandbox (Full Stack)',
-    badge: 'V1 LAB',
-    description: 'All 9 classic computers active & editable. Add parts, cut wires, or rewire freely.',
-    stepsHint: 'Responses now walk back up the real call stack! Click any sprite or wire to inspect.',
+    name: 'Full Backend Demo',
+    badge: 'DEMO',
+    description: 'All 9 core computers active & editable. Add parts, cut wires, or rewire freely.',
+    stepsHint: 'Click any computer or wire to see what it does in plain English.',
   },
   {
     id: 'cold_start_storm',
-    name: 'Cold Start Storm',
-    badge: 'SERVERLESS',
-    description: 'Puts serverless nodes to sleep, bypasses cache, and fires a burst to show cold-start boot latency.',
-    stepsHint: 'Compare sleeping Serverless ($0 idle) against dragging an Always-On Server ($28/mo, 0ms boot)!',
+    name: 'Waking Sleeping Workers',
+    badge: 'WORKERS',
+    description: 'Puts Cloud Workers to sleep and fires a burst to show wake-up delay vs Always-On PCs.',
+    stepsHint: 'Compare $0-idle Cloud Workers against dragging an Always-On PC ($28/mo, 0ms start)!',
   },
   {
     id: 'sqlite_wal_sync',
-    name: 'SQLite WAL & Edge Partition',
-    badge: 'SQLITE WASM',
-    description: 'Partitions Edge Replica, runs live SQL writes on Primary, then heals so WAL frames fly across.',
-    stepsHint: 'Compare real table rows on Primary vs Replica before and after healing!',
+    name: 'Database Copy & Outage',
+    badge: 'DATABASE',
+    description: 'Breaks the sync wire to Read-Only Copy, saves live rows on Main Database, then lets you heal it.',
+    stepsHint: 'Compare real row counts on Main Database vs Read-Only Copy before and after healing!',
   },
   {
     id: 'rate_limit_cache',
-    name: 'Rate Limit & Cache Shield',
-    badge: 'EDGE + CACHE',
-    description: 'Tightens API Gateway bucket to 5 tokens & warms Edge Cache so hits skip SQLite while bursts hit 429.',
-    stepsHint: 'Inspect Edge Cache for TTL countdown bars and API Gateway for token drops.',
+    name: 'Traffic Spike & Fast Memory',
+    badge: 'SPEED',
+    description: 'Tightens Traffic Gate to 5 tokens & warms Fast Memory so repeat reads skip the database.',
+    stepsHint: 'Click Fast Memory to watch countdown timers and Traffic Gate to watch 429 blocks.',
   },
   {
     id: 'queue_dlq_spike',
-    name: 'Async Queue & Poison Pill',
-    badge: 'MESSAGING',
-    description: 'Pushes async jobs + a poison pill into Message Queue so retries fail into the DLQ.',
-    stepsHint: 'Click Async Queue (or wire a standalone DLQ part!) and hit Fix & Replay.',
+    name: 'Background Queue & Broken Job',
+    badge: 'QUEUES',
+    description: 'Pushes normal jobs + 1 broken job into Task Queue so retries land in the Failed Jobs Bin.',
+    stepsHint: 'Click Task Queue (or wire a Failed Jobs Bin) and hit Fix & Replay.',
   },
 ];
 
@@ -144,39 +144,39 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'client':
       return {
         ...base,
-        label: index === 1 ? 'CLIENT APP' : `CLIENT #${index}`,
-        subtitle: 'Traffic Generator',
+        label: index === 1 ? 'User Device' : `User #${index}`,
+        subtitle: 'Sends traffic',
         avgLatencyMs: 0,
         client: { unauthRate: 0, blobRate: 0 },
       };
     case 'cron':
       return {
         ...base,
-        label: index === 1 ? 'CRON SCHEDULER' : `CRON #${index}`,
-        subtitle: 'Every 4s · Job',
+        label: index === 1 ? 'Auto Timer' : `Timer #${index}`,
+        subtitle: 'Runs every 4s',
         cron: { intervalMs: 4000, timerMs: 0, jobKind: 'async', runsCount: 0 },
       };
     case 'gateway':
       return {
         ...base,
-        label: index === 1 ? 'API GATEWAY' : `GATEWAY #${index}`,
-        subtitle: 'Token Bucket Limiter',
+        label: index === 1 ? 'Traffic Gate' : `Gate #${index}`,
+        subtitle: 'Rate limiter',
         avgLatencyMs: 12,
         gateway: { tokens: 14, maxTokens: 14, refillPerSec: 4, blockedCount: 0 },
       };
     case 'auth':
       return {
         ...base,
-        label: index === 1 ? 'AUTH / JWT' : `AUTH #${index}`,
-        subtitle: 'Token Verifier',
+        label: index === 1 ? 'Login Check' : `Login #${index}`,
+        subtitle: 'Blocks intruders',
         avgLatencyMs: 15,
         auth: { requireJwt: true, tokenTtlSec: 3600, rejectedCount: 0, verifiedCount: 0 },
       };
     case 'cache':
       return {
         ...base,
-        label: index === 1 ? 'EDGE CACHE' : `CACHE #${index}`,
-        subtitle: 'KV TTL Store',
+        label: index === 1 ? 'Fast Memory' : `Memory #${index}`,
+        subtitle: 'Repeat reads',
         avgLatencyMs: 6,
         cache: {
           enabled: true,
@@ -191,24 +191,24 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'router':
       return {
         ...base,
-        label: index === 1 ? 'PATH ROUTER' : `ROUTER #${index}`,
-        subtitle: 'GET · POST · JOB',
+        label: index === 1 ? 'Traffic Sorter' : `Sorter #${index}`,
+        subtitle: 'Read · Save · Job',
         avgLatencyMs: 5,
         router: { mode: 'smart_method', routedReads: 0, routedWrites: 0, routedAsync: 0 },
       };
     case 'loadbalancer':
       return {
         ...base,
-        label: index === 1 ? 'LOAD BALANCER' : `LB #${index}`,
-        subtitle: 'L7 Router',
+        label: index === 1 ? 'Traffic Splitter' : `Splitter #${index}`,
+        subtitle: 'Shares load',
         avgLatencyMs: 8,
         loadBalancer: { strategy: 'round_robin', rrIndex: 0, routedCounts: {} },
       };
     case 'breaker':
       return {
         ...base,
-        label: index === 1 ? 'CIRCUIT BREAKER' : `BREAKER #${index}`,
-        subtitle: 'Trips OPEN on Err',
+        label: index === 1 ? 'Safety Switch' : `Switch #${index}`,
+        subtitle: 'Stops crashes',
         avgLatencyMs: 6,
         breaker: {
           state: 'closed',
@@ -221,12 +221,12 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
         },
       };
     case 'serverless': {
-      const regions = ['us-east', 'eu-west', 'ap-south', 'sa-east'];
+      const regions = ['US-East', 'Europe', 'Asia', 'South Am'];
       const reg = regions[(index - 1) % regions.length];
       return {
         ...base,
-        label: `FN WORKER #${index}`,
-        subtitle: `${reg} · 128MB`,
+        label: `Cloud Worker #${index}`,
+        subtitle: `${reg} · $0 idle`,
         avgLatencyMs: 45,
         serverless: {
           state: 'sleeping',
@@ -248,8 +248,8 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'server':
       return {
         ...base,
-        label: `SERVER #${index}`,
-        subtitle: 'Always-On · 0ms Boot',
+        label: `Always-On PC #${index}`,
+        subtitle: '0ms start · $28/m',
         avgLatencyMs: 24,
         server: {
           maxConcurrency: 4,
@@ -264,8 +264,8 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'queue':
       return {
         ...base,
-        label: index === 1 ? 'ASYNC QUEUE' : `QUEUE #${index}`,
-        subtitle: 'FIFO + DLQ Port',
+        label: index === 1 ? 'Task Queue' : `Queue #${index}`,
+        subtitle: 'Background jobs',
         avgLatencyMs: 120,
         queue: {
           maxCapacity: 8,
@@ -281,16 +281,16 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'dlq':
       return {
         ...base,
-        label: index === 1 ? 'DEAD-LETTER Q' : `DLQ #${index}`,
-        subtitle: 'Poison Quarantine',
+        label: index === 1 ? 'Failed Jobs Bin' : `Failed Bin #${index}`,
+        subtitle: 'Broken jobs',
         avgLatencyMs: 10,
         dlq: { messages: [], replayedCount: 0 },
       };
     case 'sqlite_primary':
       return {
         ...base,
-        label: index === 1 ? 'SQLITE PRIMARY' : `PRIMARY #${index}`,
-        subtitle: 'WASM · WAL Mode',
+        label: index === 1 ? 'Main Database' : `Main DB #${index}`,
+        subtitle: 'Live SQL · Saves',
         avgLatencyMs: 14,
         sqlitePrimary: {
           journalMode: 'WAL',
@@ -311,11 +311,11 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'sqlite_replica':
       return {
         ...base,
-        label: index === 1 ? 'SQLITE REPLICA' : `REPLICA #${index}`,
-        subtitle: 'WASM · Edge Read',
+        label: index === 1 ? 'Read-Only Copy' : `Read Copy #${index}`,
+        subtitle: 'Live SQL · Reads',
         avgLatencyMs: 9,
         sqliteReplica: {
-          region: 'ap-edge',
+          region: 'Edge Copy',
           partitioned: false,
           replicationLagMs: 750,
           syncedFrameId: 0,
@@ -329,8 +329,8 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
     case 'blob':
       return {
         ...base,
-        label: index === 1 ? 'BLOB STORAGE' : `BLOB #${index}`,
-        subtitle: 'S3 / R2 Files',
+        label: index === 1 ? 'File Storage' : `Files #${index}`,
+        subtitle: 'Photos & videos',
         avgLatencyMs: 85,
         blob: { storedFiles: 2, totalMb: 14.5, latencyMs: 120, maxMb: 500 },
       };
@@ -339,29 +339,29 @@ export function createNodeTemplate(kind: NodeKind, index: number, x: number, y: 
 
 function inferLinkMeta(from: SpriteNode, to: SpriteNode, fromPort?: PortName): { kind: LinkKind; label: string; dashed?: boolean } {
   if (fromPort === 'wal' || (from.kind === 'sqlite_primary' && to.kind === 'sqlite_replica')) {
-    return { kind: 'wal', label: 'WAL Sync', dashed: true };
+    return { kind: 'wal', label: 'Sync Copy', dashed: true };
   }
   if (fromPort === 'dlq' || (from.kind === 'queue' && to.kind === 'dlq')) {
-    return { kind: 'dlq', label: 'DLQ Overflow', dashed: true };
+    return { kind: 'dlq', label: 'Failed Jobs', dashed: true };
   }
-  if (fromPort === 'get') return { kind: 'http', label: 'GET' };
-  if (fromPort === 'post') return { kind: 'sql_write', label: 'POST' };
-  if (fromPort === 'job') return { kind: 'queue', label: 'JOB', dashed: true };
-  if (fromPort === 'blob') return { kind: 'custom', label: 'UPLOAD' };
-  if (fromPort === 'miss') return { kind: 'cache', label: 'Cache Miss', dashed: true };
+  if (fromPort === 'get') return { kind: 'http', label: 'Read' };
+  if (fromPort === 'post') return { kind: 'sql_write', label: 'Save' };
+  if (fromPort === 'job') return { kind: 'queue', label: 'Job', dashed: true };
+  if (fromPort === 'blob') return { kind: 'custom', label: 'File' };
+  if (fromPort === 'miss') return { kind: 'cache', label: 'Miss', dashed: true };
 
-  if (to.kind === 'cache') return { kind: 'cache', label: 'Cache Lookup' };
-  if (from.kind === 'cache') return { kind: 'cache', label: 'Cache Miss', dashed: true };
-  if (to.kind === 'queue') return { kind: 'queue', label: 'Async Job', dashed: true };
+  if (to.kind === 'cache') return { kind: 'cache', label: 'Check Memory' };
+  if (from.kind === 'cache') return { kind: 'cache', label: 'Miss', dashed: true };
+  if (to.kind === 'queue') return { kind: 'queue', label: 'Queue Job', dashed: true };
   if (to.kind === 'sqlite_primary') {
-    return { kind: 'sql_write', label: from.kind === 'queue' ? 'Batch Write' : 'SQL Write', dashed: from.kind === 'queue' };
+    return { kind: 'sql_write', label: from.kind === 'queue' ? 'Save Batch' : 'Save Data', dashed: from.kind === 'queue' };
   }
-  if (to.kind === 'sqlite_replica') return { kind: 'sql_read', label: 'SQL Read', dashed: true };
+  if (to.kind === 'sqlite_replica') return { kind: 'sql_read', label: 'Read Data', dashed: true };
   if (to.kind === 'serverless' || to.kind === 'server') return { kind: 'compute', label: '' };
   if (from.kind === 'client' || from.kind === 'cron') {
-    return { kind: 'http', label: from.kind === 'cron' ? 'Cron Tick' : 'HTTPS' };
+    return { kind: 'http', label: from.kind === 'cron' ? 'Timer' : 'Request' };
   }
-  return { kind: 'http', label: 'Forward' };
+  return { kind: 'http', label: 'Next' };
 }
 
 function createV1NodesAndLinks(): { nodes: SpriteNode[]; links: SimLink[] } {
@@ -378,13 +378,13 @@ function createV1NodesAndLinks(): { nodes: SpriteNode[]; links: SimLink[] } {
   ];
 
   const links: SimLink[] = [
-    { id: 'l-c-g', from: 'client-1', to: 'gateway-1', fromPort: 'out', label: 'HTTPS', kind: 'http' },
-    { id: 'l-g-cache', from: 'gateway-1', to: 'cache-1', fromPort: 'out', label: 'GET Lookup', kind: 'cache' },
-    { id: 'l-cache-lb', from: 'cache-1', to: 'lb-1', fromPort: 'miss', label: 'Cache Miss', kind: 'cache', dashed: true },
-    { id: 'l-g-lb', from: 'gateway-1', to: 'lb-1', fromPort: 'out', label: 'Write / Bypass', kind: 'http' },
-    { id: 'l-g-q', from: 'gateway-1', to: 'queue-1', fromPort: 'out', label: 'Async Job', kind: 'queue', dashed: true },
-    { id: 'l-q-db', from: 'queue-1', to: 'sqlite-primary', fromPort: 'out', label: 'Batch Write', kind: 'sql_write', dashed: true },
-    { id: 'l-db-rep', from: 'sqlite-primary', to: 'sqlite-replica', fromPort: 'wal', label: 'WAL Sync', kind: 'wal', dashed: true },
+    { id: 'l-c-g', from: 'client-1', to: 'gateway-1', fromPort: 'out', label: 'Request', kind: 'http' },
+    { id: 'l-g-cache', from: 'gateway-1', to: 'cache-1', fromPort: 'out', label: 'Check Memory', kind: 'cache' },
+    { id: 'l-cache-lb', from: 'cache-1', to: 'lb-1', fromPort: 'miss', label: 'Miss', kind: 'cache', dashed: true },
+    { id: 'l-g-lb', from: 'gateway-1', to: 'lb-1', fromPort: 'out', label: 'Save / Direct', kind: 'http' },
+    { id: 'l-g-q', from: 'gateway-1', to: 'queue-1', fromPort: 'out', label: 'Queue Job', kind: 'queue', dashed: true },
+    { id: 'l-q-db', from: 'queue-1', to: 'sqlite-primary', fromPort: 'out', label: 'Save Batch', kind: 'sql_write', dashed: true },
+    { id: 'l-db-rep', from: 'sqlite-primary', to: 'sqlite-replica', fromPort: 'wal', label: 'Sync Copy', kind: 'wal', dashed: true },
     { id: 'l-lb-fn1', from: 'lb-1', to: 'fn-1', fromPort: 'out', kind: 'compute' },
     { id: 'l-lb-fn2', from: 'lb-1', to: 'fn-2', fromPort: 'out', kind: 'compute' },
     { id: 'l-fn1-pri', from: 'fn-1', to: 'sqlite-primary', fromPort: 'out', kind: 'sql_write' },
@@ -1211,7 +1211,7 @@ export class SimulationEngine {
       cacheKey = cacheKey || pick.key;
       sql = sql || pick.sql;
       path = pick.path;
-      label = unauth ? 'NO-JWT GET' : `GET ${path}`;
+      label = unauth ? 'NO-LOGIN READ' : `READ ${path}`;
       kind = 'http_read';
       method = 'GET';
     } else if (options.type === 'write') {
@@ -1221,7 +1221,7 @@ export class SimulationEngine {
         sql ||
         `INSERT INTO orders (user_handle, item, amount_cents, status) VALUES ('${user}', '${product.item}', ${product.cents}, 'paid');`;
       path = '/orders';
-      label = unauth ? 'NO-JWT POST' : `POST ${path}`;
+      label = unauth ? 'NO-LOGIN SAVE' : `SAVE ${path}`;
       kind = 'http_write';
       method = 'POST';
     } else if (options.type === 'blob') {
@@ -1339,9 +1339,9 @@ export class SimulationEngine {
       createNodeTemplate('sqlite_primary', 1, 940, 320, 'sqlite-primary'),
     ];
     const links: SimLink[] = [
-      { id: 'tut-1', from: 'client-1', to: 'gateway-1', fromPort: 'out', label: '1. HTTPS', kind: 'http' },
-      { id: 'tut-2', from: 'gateway-1', to: 'fn-1', fromPort: 'out', label: '2. Invoke', kind: 'compute' },
-      { id: 'tut-3', from: 'fn-1', to: 'sqlite-primary', fromPort: 'out', label: '3. SQL Query', kind: 'sql_write' },
+      { id: 'tut-1', from: 'client-1', to: 'gateway-1', fromPort: 'out', label: '1. Request', kind: 'http' },
+      { id: 'tut-2', from: 'gateway-1', to: 'fn-1', fromPort: 'out', label: '2. Run Code', kind: 'compute' },
+      { id: 'tut-3', from: 'fn-1', to: 'sqlite-primary', fromPort: 'out', label: '3. Database', kind: 'sql_write' },
     ];
 
     this.nodes = nodes;

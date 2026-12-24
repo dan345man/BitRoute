@@ -74,7 +74,7 @@ export const PartsToolbox: React.FC<PartsToolboxProps> = memo(
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter parts (sql, auth, cache...)"
+            placeholder="Search parts (database, memory, login...)"
             className="toolbox-search-input"
             aria-label="Filter backend parts"
           />

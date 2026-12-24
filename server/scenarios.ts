@@ -9,50 +9,50 @@ export interface ServerScenarioPreset {
 export const SERVER_SCENARIOS: ServerScenarioPreset[] = [
   {
     id: 'tutorial_simple',
-    name: 'Simple Tutorial (4 Parts)',
+    name: 'Guided Tutorial (4 Parts)',
     badge: 'TUTORIAL',
     description:
-      'Start here! A clean 4-computer backend (Client → API Gateway → Serverless Worker → SQLite Primary) with an interactive step-by-step checklist.',
-    stepsHint: 'Follow the 4 tutorial steps on screen: fire GET, fire POST, inspect SQLite, and add an Edge Cache!',
+      'Start here! A clean 4-computer backend (User Device → Traffic Gate → Cloud Worker → Main Database) with an interactive step checklist.',
+    stepsHint: 'Follow the 4 tutorial steps: Read data, Save a row, inspect Main Database, and add Fast Memory!',
   },
   {
     id: 'sandbox',
-    name: 'Open Sandbox',
-    badge: 'FREE PLAY',
+    name: 'Full Backend Demo',
+    badge: 'DEMO',
     description:
-      'All computer sprites active on the blank field. Drag sprites freely, inspect individual simulations, and run real SQLite WASM queries.',
-    stepsHint: 'Click any computer sprite to inspect its backend rules or fire live traffic.',
+      'All 9 core computers active on the field. Drag parts, hover/click wires, and run live SQL queries.',
+    stepsHint: 'Click any computer to inspect its settings or fire live traffic.',
   },
   {
     id: 'cold_start_storm',
-    name: 'Cold Start Storm',
-    badge: 'SERVERLESS',
+    name: 'Waking Sleeping Workers',
+    badge: 'WORKERS',
     description:
-      'Forces all serverless workers to SLEEP, bypasses cache, and sends a burst so you can watch cold-start boot latency vs warm pooling.',
-    stepsHint: 'Watch sleeping Zzz pods boot (~950ms cold start) then execute follow-up warm hits.',
+      'Puts Cloud Workers to sleep and fires a burst so you can watch wake-up delay vs warm pooling.',
+    stepsHint: 'Watch sleeping workers wake up (~950ms) then handle follow-up calls fast.',
   },
   {
     id: 'sqlite_wal_sync',
-    name: 'SQLite WAL & Edge Partition',
-    badge: 'SQLITE WASM',
+    name: 'Database Copy & Outage',
+    badge: 'DATABASE',
     description:
-      'Partitions the Edge Replica, executes real writes on SQLite Primary (queuing WAL frames), then lets you heal and observe catch-up.',
-    stepsHint: 'Compare real table rows on Primary vs Replica, then click Heal Partition on Replica!',
+      'Breaks the sync wire to Read-Only Copy, saves real rows on Main Database, then lets you heal the outage.',
+    stepsHint: 'Compare real row counts on Main Database vs Read-Only Copy, then heal the outage!',
   },
   {
     id: 'rate_limit_cache',
-    name: 'Rate Limit & Cache Shield',
-    badge: 'EDGE + CACHE',
+    name: 'Traffic Spike & Fast Memory',
+    badge: 'SPEED',
     description:
-      'Tightens the API Gateway token bucket and warms Edge Cache. Watch cache hits short-circuit SQLite reads while excess hits 429.',
-    stepsHint: 'Inspect Edge Cache for shrinking TTL bars and API Gateway for token bucket drops.',
+      'Tightens Traffic Gate to 5 tokens and warms Fast Memory so repeat reads skip the database while spikes hit 429.',
+    stepsHint: 'Inspect Fast Memory for countdown timers and Traffic Gate for blocked spikes.',
   },
   {
     id: 'queue_dlq_spike',
-    name: 'Async Queue & Poison Pill',
-    badge: 'MESSAGING',
+    name: 'Background Queue & Broken Job',
+    badge: 'QUEUES',
     description:
-      'Enqueues async jobs alongside a poison-pill event. Watch automatic retries fail into the Dead-Letter Queue (DLQ).',
-    stepsHint: 'Click Async Queue to inspect the failed message in DLQ and click Fix & Replay.',
+      'Sends normal background jobs plus 1 broken job so you can watch retries fail into the Failed Jobs Bin.',
+    stepsHint: 'Click Task Queue to inspect the failed job and click Fix & Replay.',
   },
 ];
