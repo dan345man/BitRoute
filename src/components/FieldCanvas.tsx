@@ -279,6 +279,9 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   onJumpToMode,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const nodesRef = useRef<SpriteNode[]>(nodes);
+  nodesRef.current = nodes;
+  const userMovedCameraRef = useRef<boolean>(false);
   const [view, setView] = useState({ panX: 0, panY: 0, zoom: 0.85 });
   const [panning, setPanning] = useState<{ startX: number; startY: number; origPanX: number; origPanY: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -293,13 +296,16 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   const [showIncidentsDrawer, setShowIncidentsDrawer] = useState<boolean>(false);
   const [hoveredLinkId, setHoveredLinkId] = useState<string | null>(null);
 
-  const fitView = () => {
+  const fitView = (forceResetUserFlag = false) => {
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
-    if (nodes.length === 0) {
+    if (forceResetUserFlag) userMovedCameraRef.current = false;
+
+    const currentNodes = nodesRef.current;
+    if (currentNodes.length === 0) {
       setView({ panX: 0, panY: 0, zoom: 0.9 });
       return;
     }
@@ -308,22 +314,26 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
-    for (const n of nodes) {
+    for (const n of currentNodes) {
       minX = Math.min(minX, n.x - 95);
-      maxX = Math.max(maxX, n.x + 115);
-      minY = Math.min(minY, n.y - 82);
-      maxY = Math.max(maxY, n.y + 82);
+      maxX = Math.max(maxX, n.x + 120);
+      minY = Math.min(minY, n.y - 84);
+      maxY = Math.max(maxY, n.y + 84);
     }
 
-    const contentW = Math.max(320, maxX - minX);
-    const contentH = Math.max(240, maxY - minY);
-    const availW = Math.max(200, rect.width - 28);
-    const availH = Math.max(160, rect.height - 96);
-    const fitZoom = Math.min(1.06, Math.max(0.32, Math.min(availW / contentW, availH / contentH)));
+    const topSafe = 24;
+    const bottomSafe = rect.width < 580 ? 104 : 68;
+    const sideSafe = rect.width < 480 ? 18 : 32;
+
+    const contentW = Math.max(300, maxX - minX);
+    const contentH = Math.max(220, maxY - minY);
+    const availW = Math.max(180, rect.width - sideSafe * 2);
+    const availH = Math.max(140, rect.height - topSafe - bottomSafe);
+    const fitZoom = Math.min(1.06, Math.max(0.3, Math.min(availW / contentW, availH / contentH)));
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
     const panX = Math.round(rect.width / 2 - centerX * fitZoom);
-    const panY = Math.round((rect.height - 32) / 2 - centerY * fitZoom);
+    const panY = Math.round(topSafe + availH / 2 - centerY * fitZoom);
     setView({ panX, panY, zoom: Number(fitZoom.toFixed(2)) });
   };
 
@@ -339,10 +349,28 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     return () => window.removeEventListener('keydown', onEsc);
   }, [onSelectLink]);
 
+  // Modern ResizeObserver: auto-refits smoothly whenever container shrinks/expands (sidebars, Zen, split-screen, rotation!)
   useEffect(() => {
-    fitView();
-    window.addEventListener('resize', fitView);
-    return () => window.removeEventListener('resize', fitView);
+    const el = stageRef.current;
+    if (!el) return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        if (!userMovedCameraRef.current) fitView();
+      });
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    userMovedCameraRef.current = false;
+    const raf = requestAnimationFrame(() => fitView(true));
+    return () => cancelAnimationFrame(raf);
   }, [activeScenario, mode, nodes.length === 0]);
 
   const nodeMap = new Map<string, SpriteNode>();
@@ -388,10 +416,13 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
     if (draggingId) {
       onMoveNode(draggingId, pt.x - dragOffset.dx, pt.y - dragOffset.dy, snapGrid);
     } else if (panning) {
+      const dx = e.clientX - panning.startX;
+      const dy = e.clientY - panning.startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) userMovedCameraRef.current = true;
       setView((v) => ({
         ...v,
-        panX: panning.origPanX + (e.clientX - panning.startX),
-        panY: panning.origPanY + (e.clientY - panning.startY),
+        panX: panning.origPanX + dx,
+        panY: panning.origPanY + dy,
       }));
     }
   };
@@ -403,6 +434,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
+    userMovedCameraRef.current = true;
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -968,24 +1000,30 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
               title="Toggle 24px Snap-to-Grid"
             >
               <Magnet size={12} />
-              <span>Snap</span>
+              <span className="dock-label">Snap</span>
             </button>
             <div className="zoom-group">
               <button
                 type="button"
                 className="speed-btn"
-                onClick={() => setView((v) => ({ ...v, zoom: Math.max(0.5, Number((v.zoom - 0.12).toFixed(2))) }))}
+                onClick={() => {
+                  userMovedCameraRef.current = true;
+                  setView((v) => ({ ...v, zoom: Math.max(0.35, Number((v.zoom - 0.12).toFixed(2))) }));
+                }}
                 title="Zoom Out"
               >
                 <ZoomOut size={12} />
               </button>
-              <button type="button" className="speed-btn" onClick={fitView} title="Fit Canvas">
+              <button type="button" className="speed-btn" onClick={() => fitView(true)} title="Fit All Computers">
                 <Maximize2 size={11} /> {Math.round(view.zoom * 100)}%
               </button>
               <button
                 type="button"
                 className="speed-btn"
-                onClick={() => setView((v) => ({ ...v, zoom: Math.min(1.6, Number((v.zoom + 0.12).toFixed(2))) }))}
+                onClick={() => {
+                  userMovedCameraRef.current = true;
+                  setView((v) => ({ ...v, zoom: Math.min(1.6, Number((v.zoom + 0.12).toFixed(2))) }));
+                }}
                 title="Zoom In"
               >
                 <ZoomIn size={12} />
@@ -999,14 +1037,15 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                   e.stopPropagation();
                   setShowScenarioGuide((v) => !v);
                 }}
+                title="Toggle Guide Ribbon"
               >
                 <BookOpen size={12} />
-                <span>Guide</span>
+                <span className="dock-label">Guide</span>
               </button>
             )}
-            <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setShowWires((v) => !v)}>
+            <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setShowWires((v) => !v)} title="Toggle Wires">
               <GitBranch size={12} />
-              <span>{showWires ? 'Wires' : 'Hide'}</span>
+              <span className="dock-label">{showWires ? 'Wires' : 'Hide'}</span>
             </button>
             <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => setShowGrid((v) => !v)}>
               <Grid size={12} />

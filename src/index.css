@@ -2072,3 +2072,195 @@ pre,
 .text-right {
   text-align: right;
 }
+
+
+/* ==================== MULTI-PLATFORM CONTAINER QUERIES & FLUID CLAMP SCALING ==================== */
+.topbar {
+  container-type: inline-size;
+  container-name: topbar;
+}
+
+.field-column {
+  container-type: inline-size;
+  container-name: field;
+}
+
+/* Fluid Sidebars via clamp() so 1100px–1350px laptops never feel cramped */
+@media (min-width: 1081px) {
+  .toolbox-panel {
+    width: clamp(200px, 17.5vw, 244px);
+  }
+  .inspector-panel {
+    width: clamp(285px, 24vw, 348px);
+  }
+}
+
+/* Progressive TopBar disclosure: zero clipping from 360px -> 2560px! */
+.topbar-wide-only {
+  display: inline-flex;
+}
+
+.topbar-compact-only {
+  display: none;
+}
+
+.more-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  padding: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+}
+
+@container topbar (max-width: 1280px) {
+  .topbar-wide-only {
+    display: none !important;
+  }
+  .topbar-compact-only {
+    display: inline-flex !important;
+  }
+}
+
+@container topbar (max-width: 1120px) {
+  .topbar-scenario-select {
+    display: none !important;
+  }
+}
+
+@container topbar (max-width: 900px) {
+  .hide-sm {
+    display: none !important;
+  }
+  .topbar {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .mode-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .cost-meter-pill {
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+  .pixel-btn-sm {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+}
+
+@container topbar (max-width: 680px) {
+  .hide-xs,
+  .hide-cost-xs {
+    display: none !important;
+  }
+  .topbar {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .topbar-left,
+  .topbar-right {
+    gap: 4px;
+  }
+  .brand-badge {
+    padding: 5px 8px;
+  }
+  .mode-btn svg {
+    display: none;
+  }
+  .mode-btn:last-child svg {
+    display: inline-block;
+  }
+  .mode-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .pixel-btn-sm,
+  .pixel-btn-xs {
+    padding: 5px 7px;
+  }
+}
+
+@container topbar (max-width: 440px) {
+  .topbar {
+    padding: 5px 6px;
+    gap: 3px;
+  }
+  .topbar-left,
+  .topbar-right {
+    gap: 3px;
+  }
+  .brand-badge {
+    padding: 5px 7px;
+  }
+  .mode-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+  .pixel-btn-sm,
+  .pixel-btn-xs {
+    padding: 4px 6px;
+  }
+}
+
+/* Field Container Queries: adapt Tutorial Grid & Bottom Dock to ACTUAL canvas width! */
+@container field (max-width: 820px) {
+  .tutorial-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container field (max-width: 720px) {
+  .dock-label {
+    display: none;
+  }
+  .quick-launch-label {
+    display: none;
+  }
+}
+
+@container field (max-width: 540px) {
+  .tutorial-steps-grid {
+    grid-template-columns: 1fr;
+  }
+  .tutorial-secondary-mobile {
+    display: none;
+  }
+  .field-bottom-dock {
+    justify-content: center;
+    gap: 5px;
+  }
+  .field-quick-launch {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .field-quick-launch .pixel-btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}
+
+/* Fluid Landing Home Grid: smooth 4 -> 3 -> 2 -> 1 col scaling without awkward gaps */
+.home-modes-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+}
+
+/* Prevent old mobile topbar 2-row forced wrapping — container queries now keep TopBar clean single-row! */
+@media (max-width: 680px) {
+  .topbar {
+    flex-wrap: nowrap;
+    overflow: visible;
+  }
+  .topbar-left,
+  .topbar-right {
+    width: auto;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+}

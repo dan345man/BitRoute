@@ -21,6 +21,7 @@ import {
   Boxes,
   SlidersHorizontal,
   HelpCircle,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -69,14 +70,15 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenShortcuts,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Home">
+        <button type="button" className="brand-badge cursor-pointer" onClick={onGoHome} title="Back to Home" aria-label="Home">
           <Home size={14} />
-          <Cpu size={14} />
-          <span className="pixel-heading text-xs">Home</span>
+          <Cpu size={14} className="hide-xs" />
+          <span className="pixel-heading text-xs hide-sm">Home</span>
         </button>
 
         {/* Mobile/Tablet Drawer Triggers */}
@@ -93,10 +95,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="pixel-btn pixel-btn-xs mobile-only-btn"
           onClick={onToggleMobileInspector}
-          title="Inspect Selected Node"
+          title="Inspect Selected Part"
         >
           <SlidersHorizontal size={12} />
-          <span>Inspect</span>
+          <span className="hide-xs">Inspect</span>
         </button>
 
         {/* Clean 3-Mode Switcher: Lab | Builder | Challenges */}
@@ -126,7 +128,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Challenges: 6 backend missions with goals & stars"
           >
             <Trophy size={11} />
-            <span>Challenges</span>
+            <span className="hide-xs">Challenges</span>
           </button>
         </div>
 
@@ -135,7 +137,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="scenario-select"
             value={snapshot.activeScenario}
             onChange={(e) => onSelectScenario(e.target.value)}
-            className="pixel-select"
+            className="pixel-select topbar-scenario-select"
+            aria-label="Choose Lab Demo"
           >
             {scenarios.map((sc) => (
               <option key={sc.id} value={sc.id}>
@@ -145,14 +148,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           </select>
         )}
 
-        {/* Undo / Redo */}
-        <div className="flex items-center gap-1">
+        {/* Undo / Redo (wide screens inline; narrow screens in More menu) */}
+        <div className="topbar-wide-only items-center gap-1">
           <button
             type="button"
             className="pixel-btn pixel-btn-xs"
             onClick={onUndo}
             disabled={!snapshot.canUndo}
             title="Undo (Ctrl+Z)"
+            aria-label="Undo"
           >
             <Undo2 size={12} />
           </button>
@@ -162,6 +166,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onRedo}
             disabled={!snapshot.canRedo}
             title="Redo (Ctrl+Y)"
+            aria-label="Redo"
           >
             <Redo2 size={12} />
           </button>
@@ -169,16 +174,19 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="topbar-right">
-        {/* Live Cloud Cost Meter */}
-        <div className="relative">
+        {/* Live Cloud Cost Meter (inline >= 540px; also shown inside More popover on narrow phones) */}
+        <div className="relative hide-cost-xs">
           <button
             type="button"
             className="cost-meter-pill"
-            onClick={() => setShowCostBreakdown((v) => !v)}
+            onClick={() => {
+              setShowMoreMenu(false);
+              setShowCostBreakdown((v) => !v);
+            }}
             title="Click for itemized monthly cloud bill"
           >
             <DollarSign size={12} />
-            <span>${snapshot.cloudCost.totalMonthlyUsd.toFixed(2)}/mo</span>
+            <span>${snapshot.cloudCost.totalMonthlyUsd.toFixed(0)}/mo</span>
           </button>
 
           {showCostBreakdown && (
@@ -217,17 +225,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Play / Pause & Speed */}
+        {/* Play / Pause */}
         <button
           type="button"
           className={`pixel-btn pixel-btn-sm ${snapshot.running ? 'pixel-btn-amber' : 'pixel-btn-emerald'}`}
           onClick={onToggleRun}
           title="Play / Pause (Space)"
+          aria-label={snapshot.running ? 'Pause Simulation' : 'Play Simulation'}
         >
           {snapshot.running ? <Pause size={12} /> : <Play size={12} />}
         </button>
 
-        <div className="speed-group">
+        {/* Speed Selector (inline on wide screens) */}
+        <div className="speed-group topbar-wide-only">
           {[0.5, 1, 2].map((sp) => (
             <button
               key={sp}
@@ -242,7 +252,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button type="button" className="pixel-btn pixel-btn-sm pixel-btn-red" onClick={onBurst} title="Send 8 mixed requests">
           <Zap size={12} />
-          <span>Burst</span>
+          <span className="hide-xs">Burst</span>
         </button>
 
         {/* Real SQLite Save Manager */}
@@ -250,38 +260,162 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="pixel-btn pixel-btn-sm pixel-btn-emerald"
           onClick={onOpenSaveManager}
-          title="Open SQLite Game Save Manager (game_saves SQL table)"
+          title="Open SQLite Save & Share Manager"
         >
           <Save size={12} />
-          <span>Saves ({saveCount})</span>
+          <span className="hide-sm">Saves ({saveCount})</span>
         </button>
 
-        {/* SFX Mute & Zen Fullscreen Field */}
-        <button
-          type="button"
-          className={`pixel-btn pixel-btn-sm ${sfxEnabled ? 'pixel-btn-sky' : ''}`}
-          onClick={onToggleSfx}
-          title={sfxEnabled ? 'Mute Retro SFX' : 'Enable Retro 8-bit SFX'}
-        >
-          {sfxEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
-        </button>
+        {/* Secondary Utility Buttons (inline on wide screens >= 1260px) */}
+        <div className="topbar-wide-only items-center gap-1.5">
+          <button
+            type="button"
+            className={`pixel-btn pixel-btn-sm ${sfxEnabled ? 'pixel-btn-sky' : ''}`}
+            onClick={onToggleSfx}
+            title={sfxEnabled ? 'Mute Sound Effects' : 'Enable Sound Effects'}
+            aria-label={sfxEnabled ? 'Mute Sound Effects' : 'Enable Sound Effects'}
+          >
+            {sfxEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
+          </button>
 
-        <button
-          type="button"
-          className={`pixel-btn pixel-btn-sm ${zenMode ? 'pixel-btn-violet' : ''}`}
-          onClick={onToggleZen}
-          title="Zen Focus Mode (collapse sidebars)"
-        >
-          {zenMode ? <Minimize size={12} /> : <Maximize size={12} />}
-        </button>
+          <button
+            type="button"
+            className={`pixel-btn pixel-btn-sm ${zenMode ? 'pixel-btn-violet' : ''}`}
+            onClick={onToggleZen}
+            title="Zen Focus Mode"
+            aria-label="Toggle Zen Focus Mode"
+          >
+            {zenMode ? <Minimize size={12} /> : <Maximize size={12} />}
+          </button>
 
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onOpenShortcuts} title="Controls & Keyboard Shortcuts (?)" aria-label="Controls and Keyboard Shortcuts">
-          <HelpCircle size={12} />
-        </button>
+          <button
+            type="button"
+            className="pixel-btn pixel-btn-sm"
+            onClick={onOpenShortcuts}
+            title="Controls & Shortcuts (?)"
+            aria-label="Controls and Keyboard Shortcuts"
+          >
+            <HelpCircle size={12} />
+          </button>
 
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset current mode & SQLite DBs" aria-label="Reset Simulation">
-          <RotateCcw size={12} />
-        </button>
+          <button
+            type="button"
+            className="pixel-btn pixel-btn-sm"
+            onClick={onReset}
+            title="Reset Simulation"
+            aria-label="Reset Simulation"
+          >
+            <RotateCcw size={12} />
+          </button>
+        </div>
+
+        {/* Compact Overflow "More" Menu (auto-shown below 1260px so TopBar NEVER clips!) */}
+        <div className="relative topbar-compact-only">
+          <button
+            type="button"
+            className={`pixel-btn pixel-btn-sm ${showMoreMenu ? 'pixel-btn-sky' : ''}`}
+            onClick={() => {
+              setShowCostBreakdown(false);
+              setShowMoreMenu((v) => !v);
+            }}
+            title="More Controls (Speed, Undo, Sound, Reset, Help)"
+            aria-label="More Controls"
+          >
+            <MoreHorizontal size={14} />
+          </button>
+
+          {showMoreMenu && (
+            <div className="more-popover">
+              <div className="flex items-center justify-between mb-2">
+                <span className="pixel-heading text-[10px]">MORE CONTROLS</span>
+                <span className="cost-meter-pill" style={{ padding: '2px 7px', fontSize: 10 }}>
+                  ${snapshot.cloudCost.totalMonthlyUsd.toFixed(2)}/mo
+                </span>
+              </div>
+
+              {snapshot.mode === 'v1_scenarios' && (
+                <div className="mb-2">
+                  <div className="text-[10px] font-bold opacity-65 mb-1">LAB DEMO</div>
+                  <select
+                    value={snapshot.activeScenario}
+                    onChange={(e) => {
+                      onSelectScenario(e.target.value);
+                      setShowMoreMenu(false);
+                    }}
+                    className="pixel-select w-full"
+                    style={{ maxWidth: '100%' }}
+                  >
+                    {scenarios.map((sc) => (
+                      <option key={sc.id} value={sc.id}>
+                        [{sc.badge}] {sc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="text-[10px] font-bold opacity-65 mb-1">SIMULATION SPEED</div>
+              <div className="speed-group w-full mb-2.5" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)' }}>
+                {[0.5, 1, 2].map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => onSetSpeed(sp)}
+                    className={`speed-btn ${snapshot.speed === sp ? 'speed-active' : ''}`}
+                  >
+                    {sp}x
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" className="pixel-btn pixel-btn-xs" onClick={onUndo} disabled={!snapshot.canUndo}>
+                  <Undo2 size={12} /> Undo
+                </button>
+                <button type="button" className="pixel-btn pixel-btn-xs" onClick={onRedo} disabled={!snapshot.canRedo}>
+                  <Redo2 size={12} /> Redo
+                </button>
+                <button
+                  type="button"
+                  className={`pixel-btn pixel-btn-xs ${sfxEnabled ? 'pixel-btn-sky' : ''}`}
+                  onClick={onToggleSfx}
+                >
+                  {sfxEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />} {sfxEnabled ? 'Sound On' : 'Muted'}
+                </button>
+                <button
+                  type="button"
+                  className={`pixel-btn pixel-btn-xs ${zenMode ? 'pixel-btn-violet' : ''}`}
+                  onClick={() => {
+                    onToggleZen();
+                    setShowMoreMenu(false);
+                  }}
+                >
+                  {zenMode ? <Minimize size={12} /> : <Maximize size={12} />} {zenMode ? 'Exit Zen' : 'Zen View'}
+                </button>
+                <button
+                  type="button"
+                  className="pixel-btn pixel-btn-xs"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenShortcuts();
+                  }}
+                >
+                  <HelpCircle size={12} /> Shortcuts
+                </button>
+                <button
+                  type="button"
+                  className="pixel-btn pixel-btn-xs pixel-btn-red"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onReset();
+                  }}
+                >
+                  <RotateCcw size={12} /> Reset
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
