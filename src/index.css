@@ -162,8 +162,8 @@ pre,
   font-size: 11.5px;
   font-weight: 600;
   height: 31px;
-  padding: 0 10px;
-  max-width: 215px;
+  padding: 0 24px 0 10px;
+  max-width: 235px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -305,7 +305,6 @@ pre,
 .pixel-btn:hover:not(:disabled) {
   background: #f8fafc;
   border-color: rgba(15, 23, 42, 0.25);
-  transform: translateY(-1px);
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
 }
 
@@ -1356,7 +1355,7 @@ pre,
 }
 
 .ticker-open { height: 136px; }
-.ticker-collapsed { height: 38px; }
+.ticker-collapsed { height: auto; min-height: 36px; }
 
 .ticker-header {
   display: flex;
@@ -1793,12 +1792,35 @@ pre,
   .topbar-right {
     width: 100%;
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding-bottom: 1px;
+    gap: 5px;
     scrollbar-width: none;
   }
 
   .topbar-left::-webkit-scrollbar,
   .topbar-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topbar .speed-group {
+    display: none;
+  }
+
+  .topbar .pixel-btn-sm {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .topbar .mode-btn {
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .desktop-only-inline {
+    display: none;
+  }
+
+  .tutorial-secondary-mobile {
     display: none;
   }
 
@@ -1826,8 +1848,8 @@ pre,
   }
 
   .tutorial-ribbon {
-    max-height: 140px;
-    overflow-y: auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .field-bottom-dock {
@@ -1839,6 +1861,10 @@ pre,
 
   .ticker-open {
     height: 112px;
+  }
+
+  .ticker-header {
+    padding: 5px 10px;
   }
 
   .latency-hud {
@@ -2006,4 +2032,43 @@ pre,
 }
 .animate-pulse {
   animation: pulseAnim 1.1s ease-in-out infinite;
+}
+
+
+/* ==================== LOOP 2-3 SEARCH & SHORTCUT STYLES ==================== */
+.toolbox-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.toolbox-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--ink);
+  background: transparent;
+}
+
+.kbd-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 7px;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.text-right {
+  text-align: right;
 }

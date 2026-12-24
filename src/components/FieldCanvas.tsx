@@ -328,10 +328,22 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   };
 
   useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWiringFrom(null);
+        setShowIncidentsDrawer(false);
+        onSelectLink(null);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onSelectLink]);
+
+  useEffect(() => {
     fitView();
     window.addEventListener('resize', fitView);
     return () => window.removeEventListener('resize', fitView);
-  }, [activeScenario, mode]);
+  }, [activeScenario, mode, nodes.length === 0]);
 
   const nodeMap = new Map<string, SpriteNode>();
   for (const n of nodes) nodeMap.set(n.id, n);
@@ -517,12 +529,28 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
           darkField ? 'field-dark' : 'field-light'
         } ${showGrid ? 'field-grid-on' : ''} ${wiringFrom ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : ''}`}
       >
-        {/* Empty Canvas Prompt */}
+        {/* Empty Canvas Prompt with 1-Click Starter Templates */}
         {nodes.length === 0 && (
-          <div className="empty-canvas-prompt pointer-events-none">
-            <div className="pixel-heading text-sm mb-1">BLANK BACKEND FIELD</div>
-            <div className="text-xs opacity-75">
-              Drag parts from the left <b>BACKEND PARTS</b> toolbox, wire <b>OUT → IN</b> ports, and press <b>FIRE</b>!
+          <div className="empty-canvas-prompt" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <div className="pixel-heading text-sm mb-1">Blank Backend Field</div>
+            <div className="text-xs opacity-75 mb-3">
+              Drag any part from the left <b>Backend Parts</b> toolbox, or drop a quick starter:
+            </div>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-xs pixel-btn-emerald"
+                onClick={() => onDropNewNode('client', 180, 320)}
+              >
+                + Drop Client App
+              </button>
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-xs pixel-btn-sky"
+                onClick={() => onJumpToMode('v1_scenarios')}
+              >
+                Load Full Blueprint
+              </button>
             </div>
           </div>
         )}

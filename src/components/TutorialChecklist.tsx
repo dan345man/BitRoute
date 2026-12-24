@@ -56,14 +56,16 @@ export const TutorialChecklist: React.FC<TutorialChecklistProps> = ({
     },
   ];
 
+  const nextStep = steps.find((s) => !s.done) ?? steps[steps.length - 1];
+
   return (
     <div className="tutorial-ribbon">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="tutorial-badge">
+          <span className="tutorial-badge flex-shrink-0">
             <GraduationCap size={12} /> TUTORIAL ({doneCount}/4)
           </span>
-          <span className="text-[11px] font-semibold truncate">
+          <span className="text-[11px] font-semibold truncate desktop-only-inline">
             {allDone
               ? 'Awesome! You built & inspected a live backend!'
               : 'Follow these 4 quick steps to learn how a backend works:'}
@@ -74,7 +76,7 @@ export const TutorialChecklist: React.FC<TutorialChecklistProps> = ({
           {allDone && (
             <>
               <button type="button" className="pixel-btn pixel-btn-xs pixel-btn-sky" onClick={onJumpToBuilder}>
-                <Sparkles size={11} /> Blank Builder <ArrowRight size={11} />
+                <Sparkles size={11} /> Builder <ArrowRight size={11} />
               </button>
               <button type="button" className="pixel-btn pixel-btn-xs pixel-btn-amber" onClick={onJumpToChallenges}>
                 Challenges <ArrowRight size={11} />
@@ -86,6 +88,7 @@ export const TutorialChecklist: React.FC<TutorialChecklistProps> = ({
             className="guide-close-btn"
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? 'Collapse tutorial steps' : 'Expand tutorial steps'}
+            aria-label={expanded ? 'Collapse tutorial steps' : 'Expand tutorial steps'}
           >
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
@@ -95,10 +98,19 @@ export const TutorialChecklist: React.FC<TutorialChecklistProps> = ({
       {expanded && (
         <div className="tutorial-steps-grid mt-1.5">
           {steps.map((st) => (
-            <div key={st.num} className={`tutorial-step-chip ${st.done ? 'tut-done' : ''}`}>
+            <div
+              key={st.num}
+              className={`tutorial-step-chip ${st.done ? 'tut-done' : ''} ${
+                st.num !== nextStep.num ? 'tutorial-secondary-mobile' : ''
+              }`}
+            >
               <div className="flex items-center justify-between gap-1">
                 <div className="flex items-center gap-1 font-bold text-[10.5px]">
-                  {st.done ? <CheckCircle2 size={12} className="text-emerald-600 flex-shrink-0" /> : <Circle size={12} className="opacity-50 flex-shrink-0" />}
+                  {st.done ? (
+                    <CheckCircle2 size={12} className="text-emerald-600 flex-shrink-0" />
+                  ) : (
+                    <Circle size={12} className="opacity-50 flex-shrink-0" />
+                  )}
                   <span>
                     {st.num}. {st.title}
                   </span>

@@ -42,7 +42,7 @@ export const EventTicker: React.FC<EventTickerProps> = ({ snapshot, onSelectNode
             </span>
           </span>
 
-          <span className="text-[10.5px] opacity-80">
+          <span className="text-[10.5px] opacity-80 desktop-only-inline">
             OK: <b className="text-emerald-400">{snapshot.stats.okResponses}</b> · 429:{' '}
             <b className="text-red-400">{snapshot.stats.rateLimited}</b> · 401:{' '}
             <b className="text-amber-300">{snapshot.stats.authDenied}</b> · WAL:{' '}

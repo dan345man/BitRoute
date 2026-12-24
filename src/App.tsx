@@ -4,9 +4,11 @@ import { saveDb, type SaveSlotRow } from './engine/saveDb';
 import { soundEngine } from './engine/soundEngine';
 import { DEFAULT_SCENARIOS, simulationEngine } from './engine/simulationEngine';
 import { SCENARIO_GUIDES, SPRITE_GUIDES } from './data/explanations';
-import type { AppMode, NodeKind, PortName, ScenarioPreset, SimulationSnapshot } from './types/simulation';
+import { decodeBlueprintFromHash } from './utils/blueprintShare';
+import type { AppMode, BlueprintData, NodeKind, PortName, ScenarioPreset, SimulationSnapshot } from './types/simulation';
 import { LandingHome } from './components/LandingHome';
 import { SaveManagerModal } from './components/SaveManagerModal';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
 import { PartsToolbox } from './components/PartsToolbox';
 import { FieldCanvas } from './components/FieldCanvas';
@@ -16,6 +18,7 @@ import { EventTicker } from './components/EventTicker';
 export const App: React.FC = () => {
   const [showHome, setShowHome] = useState<boolean>(true);
   const [showSaveModal, setShowSaveModal] = useState<boolean>(false);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [saveSlots, setSaveSlots] = useState<SaveSlotRow[]>([]);
   const [snapshot, setSnapshot] = useState<SimulationSnapshot>(() => simulationEngine.getSnapshot());
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>('sqlite-primary');
@@ -47,7 +50,19 @@ export const App: React.FC = () => {
 
     sqliteEngine
       .init()
-      .then(() => setSnapshot(simulationEngine.getSnapshot()))
+      .then(() => {
+        // Support opening shared `#bp=...` architecture links directly!
+        if (window.location.hash && window.location.hash.includes('bp=')) {
+          const shared = decodeBlueprintFromHash(window.location.hash);
+          if (shared && shared.nodes.length > 0) {
+            simulationEngine.importBlueprint(shared);
+            setSelectedNodeId(shared.nodes[0]?.id ?? null);
+            setShowHome(false);
+            reportChange(`Loaded shared backend blueprint (${shared.nodes.length} parts, ${shared.links.length} wires)!`);
+          }
+        }
+        setSnapshot(simulationEngine.getSnapshot());
+      })
       .catch((err) => console.error('SQLite WASM init failed:', err));
 
     saveDb
@@ -88,13 +103,33 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Keyboard shortcuts when inside the simulator
+  // Keyboard shortcuts
   useEffect(() => {
-    if (showHome || showSaveModal) return;
-
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showShortcuts) {
+          setShowShortcuts(false);
+          return;
+        }
+        if (showSaveModal) {
+          setShowSaveModal(false);
+          return;
+        }
+        setMobilePartsOpen(false);
+        setMobileInspectorOpen(false);
+        return;
+      }
+
+      if (showHome || showSaveModal || showShortcuts) return;
+
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
         return;
       }
 
@@ -139,7 +174,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showHome, showSaveModal, selectedNodeId, selectedLinkId]);
+  }, [showHome, showSaveModal, showShortcuts, selectedNodeId, selectedLinkId]);
 
   const selectedNode = snapshot.nodes.find((n) => n.id === selectedNodeId) ?? null;
 
@@ -267,6 +302,7 @@ export const App: React.FC = () => {
               reportChange(next ? 'Retro 8-bit SFX enabled.' : 'Retro SFX muted.');
             }}
             onToggleZen={() => setZenMode((z) => !z)}
+            onOpenShortcuts={() => setShowShortcuts(true)}
           />
 
           <main className="workspace-main">
@@ -394,6 +430,7 @@ export const App: React.FC = () => {
       {showSaveModal && (
         <SaveManagerModal
           slots={saveSlots}
+          currentBlueprint={simulationEngine.exportBlueprint()}
           currentNodeCount={snapshot.nodes.length}
           currentLinkCount={snapshot.links.length}
           currentCost={snapshot.cloudCost.totalMonthlyUsd}
@@ -401,8 +438,21 @@ export const App: React.FC = () => {
           onSaveSlot={handleSaveSlot}
           onLoadSlot={handleLoadSlot}
           onDeleteSlot={handleDeleteSlot}
+          onImportBlueprintJson={(bp: BlueprintData) => {
+            simulationEngine.importBlueprint(bp);
+            setSelectedNodeId(bp.nodes[0]?.id ?? null);
+            setShowHome(false);
+            reportChange(`Imported JSON blueprint (${bp.nodes.length} parts, ${bp.links.length} wires)!`);
+          }}
+          onReloadFromSqliteFile={() => {
+            refreshSaveSlots();
+            const stars = saveDb.getChallengeStars();
+            if (Object.keys(stars).length > 0) simulationEngine.hydrateChallengeStars(stars);
+          }}
         />
       )}
+
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
     </>
   );
 };

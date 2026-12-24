@@ -20,6 +20,7 @@ import {
   Minimize,
   Boxes,
   SlidersHorizontal,
+  HelpCircle,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -42,6 +43,7 @@ interface TopBarProps {
   onRedo: () => void;
   onToggleSfx: () => void;
   onToggleZen: () => void;
+  onOpenShortcuts: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -64,6 +66,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRedo,
   onToggleSfx,
   onToggleZen,
+  onOpenShortcuts,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
 
@@ -272,7 +275,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           {zenMode ? <Minimize size={12} /> : <Maximize size={12} />}
         </button>
 
-        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset current mode & SQLite DBs">
+        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onOpenShortcuts} title="Controls & Keyboard Shortcuts (?)" aria-label="Controls and Keyboard Shortcuts">
+          <HelpCircle size={12} />
+        </button>
+
+        <button type="button" className="pixel-btn pixel-btn-sm" onClick={onReset} title="Reset current mode & SQLite DBs" aria-label="Reset Simulation">
           <RotateCcw size={12} />
         </button>
       </div>

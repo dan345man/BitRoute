@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS challenge_progress (
 `;
 
 const LS_KEY = 'lsslsi_saves_sqlite_b64';
+const WS_KEY = 'lsslsi_workspace_id';
+
+export function getWorkspaceId(): string {
+  try {
+    let id = localStorage.getItem(WS_KEY);
+    if (!id || !/^[a-zA-Z0-9_-]{8,64}$/.test(id)) {
+      id = `ws_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem(WS_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'ws_browser_session';
+  }
+}
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -73,12 +87,14 @@ export class GameSaveSqliteDb {
 
       let loadedBytes: Uint8Array | null = null;
 
-      // 1. Try loading real .sqlite binary from Express backend first
+      // 1. Try loading this browser's isolated .sqlite binary from Express backend first
       try {
-        const res = await fetch('/api/save-db');
-        if (res.ok) {
+        const res = await fetch('/api/save-db', {
+          headers: { 'X-LSSLSI-Workspace': getWorkspaceId() },
+        });
+        if (res.ok && res.status === 200) {
           const buf = await res.arrayBuffer();
-          if (buf.byteLength > 100) {
+          if (buf.byteLength >= 100) {
             loadedBytes = new Uint8Array(buf);
           }
         }
@@ -129,7 +145,10 @@ export class GameSaveSqliteDb {
     try {
       await fetch('/api/save-db', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-LSSLSI-Workspace': getWorkspaceId(),
+        },
         body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
       });
     } catch {
@@ -229,6 +248,22 @@ ON CONFLICT(slot_name) DO UPDATE SET
 
   exportBinary(): Uint8Array | null {
     return this.db ? this.db.export() : null;
+  }
+
+  async importBinary(bytes: Uint8Array): Promise<{ ok: boolean; error?: string }> {
+    await this.init();
+    if (!this.SQL) return { ok: false, error: 'SQLite WASM not ready' };
+    try {
+      const candidate = new this.SQL.Database(bytes);
+      candidate.run(SAVE_SCHEMA);
+      if (this.db) this.db.close();
+      this.db = candidate;
+      this.lastSqlQuery = '-- Imported external .sqlite database file!';
+      await this.persist();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Invalid SQLite file' };
+    }
   }
 
   runReadOnlyInspectSql(sql: string): { columns: string[]; rows: (string | number | null)[][]; error?: string } {

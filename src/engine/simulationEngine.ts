@@ -433,6 +433,7 @@ export class SimulationEngine {
   private pendingBootPackets: Map<string, SimPacket[]> = new Map();
   private serverActiveTimers: Map<string, number[]> = new Map();
   private sqliteWaitQueues: Map<string, SqliteWaitItem[]> = new Map();
+  private activeTimers: Set<number> = new Set();
   private listeners: Set<(snap: SimulationSnapshot) => void> = new Set();
   private lastEmitPerfMs = 0;
   private stats = this.freshStats();
@@ -533,8 +534,24 @@ export class SimulationEngine {
     };
   }
 
+  private schedule(fn: () => void, delayMs: number): void {
+    const id = window.setTimeout(() => {
+      this.activeTimers.delete(id);
+      fn();
+    }, delayMs);
+    this.activeTimers.add(id);
+  }
+
+  private clearPendingTimers(): void {
+    for (const id of this.activeTimers) {
+      window.clearTimeout(id);
+    }
+    this.activeTimers.clear();
+  }
+
   importBlueprint(bp: BlueprintData): void {
     if (!bp || !Array.isArray(bp.nodes) || !Array.isArray(bp.links)) return;
+    this.clearPendingTimers();
     this.pushHistory();
     this.mode = bp.mode ?? 'v2_builder';
     this.activeScenario = bp.activeScenario ?? 'blank_builder';
@@ -670,6 +687,7 @@ export class SimulationEngine {
   /* ==================== MODES & CHALLENGES ==================== */
 
   setMode(mode: AppMode): void {
+    this.clearPendingTimers();
     this.mode = mode;
     this.packets = [];
     this.popups = [];
@@ -699,6 +717,7 @@ export class SimulationEngine {
   }
 
   selectChallenge(challengeId: string): void {
+    this.clearPendingTimers();
     const ch = CHALLENGE_LEVELS.find((c) => c.id === challengeId) ?? CHALLENGE_LEVELS[0];
     this.mode = 'v3_challenges';
     this.activeScenario = ch.id;
@@ -789,6 +808,7 @@ export class SimulationEngine {
   /* ==================== BUILDER MUTATIONS ==================== */
 
   clearCanvas(): void {
+    this.clearPendingTimers();
     this.pushHistory();
     if (this.mode !== 'v3_challenges') {
       this.mode = 'v2_builder';
@@ -1274,7 +1294,7 @@ export class SimulationEngine {
 
   sendBurst(count = 8, mode: 'mixed' | 'writes' | 'reads' | 'async' = 'mixed'): void {
     for (let i = 0; i < count; i++) {
-      window.setTimeout(() => {
+      this.schedule(() => {
         const type =
           mode === 'mixed'
             ? i % 4 === 0
@@ -1298,6 +1318,7 @@ export class SimulationEngine {
   }
 
   loadTutorialScenario(): void {
+    this.clearPendingTimers();
     this.mode = 'v1_scenarios';
     this.activeScenario = 'tutorial_simple';
     this.challengeState = null;
@@ -1336,6 +1357,7 @@ export class SimulationEngine {
   }
 
   loadScenario(scenarioId: string): void {
+    this.clearPendingTimers();
     if (scenarioId === 'tutorial_simple') {
       this.loadTutorialScenario();
       return;
@@ -1367,7 +1389,7 @@ export class SimulationEngine {
     } else if (scenarioId === 'sqlite_wal_sync') {
       if (rep?.sqliteReplica) rep.sqliteReplica.partitioned = true;
       this.sendBurst(4, 'writes');
-      window.setTimeout(() => this.sendRequest({ type: 'read', preferReplica: true, bypassCache: true }), 1400);
+      this.schedule(() => this.sendRequest({ type: 'read', preferReplica: true, bypassCache: true }), 1400);
     } else if (scenarioId === 'rate_limit_cache') {
       if (gw?.gateway) {
         gw.gateway.maxTokens = 5;
@@ -1382,14 +1404,15 @@ export class SimulationEngine {
     } else if (scenarioId === 'queue_dlq_spike') {
       if (q?.queue) q.queue.processingRateMs = 800;
       this.sendRequest({ type: 'async' });
-      window.setTimeout(() => this.sendRequest({ type: 'async', poison: true }), 180);
-      window.setTimeout(() => this.sendRequest({ type: 'async' }), 360);
-      window.setTimeout(() => this.sendRequest({ type: 'async' }), 540);
+      this.schedule(() => this.sendRequest({ type: 'async', poison: true }), 180);
+      this.schedule(() => this.sendRequest({ type: 'async' }), 360);
+      this.schedule(() => this.sendRequest({ type: 'async' }), 540);
     }
     this.emit();
   }
 
   resetSimulation(): void {
+    this.clearPendingTimers();
     this.packets = [];
     this.popups = [];
     this.events = [];
