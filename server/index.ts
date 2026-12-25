@@ -13,23 +13,64 @@ const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const MAX_WORKSPACE_FILES = 200;
+const MAX_RATE_KEYS = 10_000;
+const MAX_BLUEPRINT_NODES = 60;
+const MAX_BLUEPRINT_LINKS = 120;
+
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-// Production security headers
+// Production security headers + Content-Security-Policy (WASM-safe)
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ')
+  );
   next();
 });
 
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+// Tightened CORS: allow same-origin requests, local dev origins, and explicitly configured origins
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+        ALLOWED_ORIGINS.has(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'X-LSSLSI-Workspace'],
+  })
+);
 
-// Lightweight in-memory sliding-window API rate limiter (protects public Northflank deploy)
+app.use(express.json({ limit: '512kb' }));
+
+// Bounded sliding-window API rate limiter (protects public Northflank deploy & prevents memory exhaustion)
 const rateMap = new Map<string, { count: number; resetAt: number }>();
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQ = 120;
@@ -39,6 +80,17 @@ function apiRateLimiter(req: Request, res: Response, next: NextFunction): void {
   const now = Date.now();
   const entry = rateMap.get(ip);
   if (!entry || now > entry.resetAt) {
+    if (rateMap.size >= MAX_RATE_KEYS) {
+      // Evict expired entries first; if still full, drop oldest key
+      for (const [k, v] of rateMap.entries()) {
+        if (now > v.resetAt) rateMap.delete(k);
+        if (rateMap.size < MAX_RATE_KEYS) break;
+      }
+      if (rateMap.size >= MAX_RATE_KEYS) {
+        const firstKey = rateMap.keys().next().value;
+        if (firstKey) rateMap.delete(firstKey);
+      }
+    }
     rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
     return next();
   }
@@ -51,7 +103,6 @@ function apiRateLimiter(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-// Periodically prune stale IP windows so memory stays bounded
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of rateMap.entries()) {
@@ -61,21 +112,27 @@ setInterval(() => {
 
 app.use('/api', apiRateLimiter);
 
-/** Strict workspace ID validation to prevent path traversal & isolate each user's saves */
-function getSafeWorkspaceId(req: Request): string {
-  const raw = String(req.header('x-lsslsi-workspace') ?? req.query.ws ?? 'default').trim();
-  if (/^[a-zA-Z0-9_-]{4,64}$/.test(raw)) return raw;
-  return 'default';
+/** Strict workspace ID validation to prevent path traversal & cross-tenant collisions */
+function resolveWorkspaceId(req: Request): { ok: true; wsId: string } | { ok: false } {
+  const headerRaw = req.header('x-lsslsi-workspace');
+  const queryRaw = typeof req.query.ws === 'string' ? req.query.ws : undefined;
+  const supplied = (headerRaw ?? queryRaw)?.trim();
+  if (!supplied) return { ok: true, wsId: 'default' };
+  if (/^[a-zA-Z0-9_-]{8,64}$/.test(supplied)) return { ok: true, wsId: supplied };
+  return { ok: false };
 }
 
 function getWorkspacePaths(wsId: string) {
-  return {
-    layoutFile: path.join(dataDir, `bp_${wsId}.json`),
-    saveDbFile: path.join(dataDir, `ws_${wsId}.sqlite`),
-  };
+  const layoutFile = path.resolve(dataDir, `bp_${wsId}.json`);
+  const saveDbFile = path.resolve(dataDir, `ws_${wsId}.sqlite`);
+  const resolvedRoot = path.resolve(dataDir) + path.sep;
+  if (!layoutFile.startsWith(resolvedRoot) || !saveDbFile.startsWith(resolvedRoot)) {
+    throw new Error('Invalid workspace path');
+  }
+  return { layoutFile, saveDbFile };
 }
 
-/** Disk cap: keep at most MAX_WORKSPACE_FILES .sqlite files (LRU prune oldest) */
+/** Disk cap: keep at most MAX_WORKSPACE_FILES .sqlite/.json files (LRU prune oldest) */
 function pruneOldWorkspaceFiles(): void {
   try {
     if (!fs.existsSync(dataDir)) return;
@@ -99,14 +156,15 @@ function pruneOldWorkspaceFiles(): void {
 }
 
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'utf8');
-const telemetrySnapshots: Array<{ recordedAt: string; stats: Record<string, number> }> = [];
+// Scoped per-workspace telemetry (prevents cross-tenant data leakage)
+const telemetryByWorkspace = new Map<string, Array<{ recordedAt: string; stats: Record<string, number> }>>();
 
 app.get('/api/health', (_req, res) => {
   const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
   res.json({
     ok: true,
     service: 'lsslsi-express-server',
-    version: '3.2.0',
+    version: '3.3.0',
     uptimeSec: Math.round(process.uptime()),
     memoryMb: memMb,
     timestamp: new Date().toISOString(),
@@ -118,11 +176,16 @@ app.get('/api/scenarios', (_req, res) => {
 });
 
 app.get('/api/layouts', (req, res) => {
-  const wsId = getSafeWorkspaceId(req);
-  const { layoutFile } = getWorkspacePaths(wsId);
+  const resolved = resolveWorkspaceId(req);
+  if (!resolved.ok) {
+    res.status(400).json({ error: 'Invalid workspace identifier' });
+    return;
+  }
+  const { layoutFile } = getWorkspacePaths(resolved.wsId);
   try {
     if (fs.existsSync(layoutFile)) {
       const raw = fs.readFileSync(layoutFile, 'utf-8');
+      res.setHeader('Cache-Control', 'no-store');
       res.json(JSON.parse(raw));
       return;
     }
@@ -133,11 +196,24 @@ app.get('/api/layouts', (req, res) => {
 });
 
 app.post('/api/layouts', (req, res) => {
-  const wsId = getSafeWorkspaceId(req);
+  const resolved = resolveWorkspaceId(req);
+  if (!resolved.ok) {
+    res.status(400).json({ error: 'Invalid workspace identifier' });
+    return;
+  }
+  const { wsId } = resolved;
   const { layoutFile } = getWorkspacePaths(wsId);
   const { blueprint, stats } = req.body ?? {};
-  if (!blueprint || !Array.isArray(blueprint.nodes) || !Array.isArray(blueprint.links)) {
-    res.status(400).json({ error: 'Valid v3 blueprint (nodes + links) is required' });
+  if (
+    !blueprint ||
+    !Array.isArray(blueprint.nodes) ||
+    !Array.isArray(blueprint.links) ||
+    blueprint.nodes.length > MAX_BLUEPRINT_NODES ||
+    blueprint.links.length > MAX_BLUEPRINT_LINKS
+  ) {
+    res.status(400).json({
+      error: `Valid blueprint required (max ${MAX_BLUEPRINT_NODES} parts, ${MAX_BLUEPRINT_LINKS} wires).`,
+    });
     return;
   }
 
@@ -151,9 +227,15 @@ app.post('/api/layouts', (req, res) => {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(layoutFile, JSON.stringify(payload, null, 2), 'utf-8');
     pruneOldWorkspaceFiles();
-    if (stats) {
-      telemetrySnapshots.unshift({ recordedAt: payload.savedAt, stats });
-      if (telemetrySnapshots.length > 30) telemetrySnapshots.pop();
+    if (stats && typeof stats === 'object') {
+      const list = telemetryByWorkspace.get(wsId) ?? [];
+      list.unshift({ recordedAt: payload.savedAt, stats });
+      if (list.length > 20) list.pop();
+      telemetryByWorkspace.set(wsId, list);
+      if (telemetryByWorkspace.size > MAX_WORKSPACE_FILES) {
+        const firstKey = telemetryByWorkspace.keys().next().value;
+        if (firstKey) telemetryByWorkspace.delete(firstKey);
+      }
     }
     res.json({ ok: true, workspace: wsId, savedAt: payload.savedAt });
   } catch (err) {
@@ -177,14 +259,24 @@ app.post('/api/echo', (req, res) => {
   }, jitterMs);
 });
 
-app.get('/api/telemetry', (_req, res) => {
-  res.json({ snapshots: telemetrySnapshots });
+app.get('/api/telemetry', (req, res) => {
+  const resolved = resolveWorkspaceId(req);
+  if (!resolved.ok) {
+    res.status(400).json({ error: 'Invalid workspace identifier' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ snapshots: telemetryByWorkspace.get(resolved.wsId) ?? [] });
 });
 
 // Isolated per-workspace .sqlite binary persistence with SQLite header validation
 app.get('/api/save-db', (req, res) => {
-  const wsId = getSafeWorkspaceId(req);
-  const { saveDbFile } = getWorkspacePaths(wsId);
+  const resolved = resolveWorkspaceId(req);
+  if (!resolved.ok) {
+    res.status(400).json({ error: 'Invalid workspace identifier' });
+    return;
+  }
+  const { saveDbFile } = getWorkspacePaths(resolved.wsId);
   try {
     if (fs.existsSync(saveDbFile)) {
       res.setHeader('Content-Type', 'application/x-sqlite3');
@@ -199,7 +291,12 @@ app.get('/api/save-db', (req, res) => {
 });
 
 app.post('/api/save-db', express.raw({ type: 'application/octet-stream', limit: '4mb' }), (req, res) => {
-  const wsId = getSafeWorkspaceId(req);
+  const resolved = resolveWorkspaceId(req);
+  if (!resolved.ok) {
+    res.status(400).json({ error: 'Invalid workspace identifier' });
+    return;
+  }
+  const { wsId } = resolved;
   const { saveDbFile } = getWorkspacePaths(wsId);
   try {
     const body = req.body;

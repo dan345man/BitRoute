@@ -242,6 +242,7 @@ export interface WalFrame {
   createdAt: number;
   checkpointed: boolean;
   replicated: boolean;
+  isManual?: boolean;
 }
 
 export type LinkKind =
@@ -301,6 +302,7 @@ export interface SimPacket {
     passedCompute?: boolean;
     fileSizeMb?: number;
     missedCacheIds?: string[];
+    isBroadcastClone?: boolean;
   };
 }
 
@@ -375,6 +377,7 @@ export interface ChallengeRuntimeState {
   elapsedMs: number;
   durationMs: number;
   starsEarned: number;
+  peakWaveCostUsd: number;
   checks: ChallengeGoalCheck[];
 }
 
@@ -426,5 +429,6 @@ export interface SimulationSnapshot {
     sqlWrites: number;
     walFramesSynced: number;
     dlqQuarantined: number;
+    blobsStored: number;
   };
 }

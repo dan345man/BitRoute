@@ -6,9 +6,17 @@ declare module 'sql.js' {
     values: SqlValue[][];
   }
 
+  export interface Statement {
+    bind(values?: SqlValue[] | Record<string, SqlValue>): boolean;
+    step(): boolean;
+    get(params?: SqlValue[] | Record<string, SqlValue>): SqlValue[];
+    free(): boolean;
+  }
+
   export interface Database {
     run(sql: string, params?: SqlValue[] | Record<string, SqlValue>): Database;
     exec(sql: string, params?: SqlValue[] | Record<string, SqlValue>): QueryExecResult[];
+    prepare(sql: string, params?: SqlValue[] | Record<string, SqlValue>): Statement;
     getRowsModified(): number;
     export(): Uint8Array;
     close(): void;

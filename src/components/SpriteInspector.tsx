@@ -335,7 +335,12 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
             </div>
 
             <div className="inspector-section space-y-2">
-              <div className="section-label">TRAFFIC GENERATOR SETTINGS</div>
+              <div className="section-label">
+                TRAFFIC GENERATOR SETTINGS{' '}
+                {snapshot.challengeState?.status === 'running' && (
+                  <span className="text-amber-600">(LOCKED BY WAVE)</span>
+                )}
+              </div>
               <label className="slider-row">
                 <span>Auto Traffic: <b>{snapshot.autoTrafficRps.toFixed(1)} req/s</b></span>
                 <input
@@ -343,6 +348,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   min={0}
                   max={8}
                   step={0.5}
+                  disabled={snapshot.challengeState?.status === 'running'}
                   value={snapshot.autoTrafficRps}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -358,6 +364,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                   min={0}
                   max={1}
                   step={0.05}
+                  disabled={snapshot.challengeState?.status === 'running'}
                   value={snapshot.readWriteRatio}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -368,12 +375,13 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
               </label>
               {node.client && (
                 <label className="slider-row">
-                  <span>Unauthenticated Traffic %: <b>{Math.round(node.client.unauthRate * 100)}%</b></span>
+                  <span>Intruder (No-Login) %: <b>{Math.round(node.client.unauthRate * 100)}%</b></span>
                   <input
                     type="range"
                     min={0}
                     max={0.8}
                     step={0.1}
+                    disabled={snapshot.challengeState?.status === 'running'}
                     value={node.client.unauthRate}
                     onChange={(e) => {
                       const v = Number(e.target.value);
@@ -381,7 +389,7 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
                         if (n.client) n.client.unauthRate = v;
                       });
                       onReportChange(
-                        `${Math.round(v * 100)}% of traffic now arrives with NO valid JWT — wire an Auth / JWT Verifier to block them with 401!`
+                        `${Math.round(v * 100)}% of traffic now arrives with NO login — wire a Login Check to block intruders with 401!`
                       );
                     }}
                   />
@@ -794,10 +802,10 @@ export const SpriteInspector: React.FC<SpriteInspectorProps> = ({
           </div>
         )}
 
-        {/* 9. SERVERLESS WORKER */}
+        {/* 9. CLOUD WORKER */}
         {node.serverless && (
           <div className="inspector-section space-y-2">
-            <div className="section-label">SERVERLESS ISOLATE ($0 IDLE)</div>
+            <div className="section-label">CLOUD WORKER ($0 IDLE)</div>
             <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold">
               {(['sleeping', 'cold_start', 'warm', 'busy'] as const).map((st) => (
                 <div

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { SimulationSnapshot } from '../types/simulation';
 import { CheckCircle2, Circle, GraduationCap, ArrowRight, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 
@@ -18,9 +18,23 @@ export const TutorialChecklist: React.FC<TutorialChecklistProps> = ({
   onQuickFire,
 }) => {
   const [expanded, setExpanded] = useState(true);
+  const [inspectedDbOnce, setInspectedDbOnce] = useState(false);
   const step1Done = snapshot.stats.sqlReads >= 1 || snapshot.stats.cacheHits >= 1;
   const step2Done = snapshot.stats.sqlWrites >= 1;
-  const step3Done = selectedNodeId === 'sqlite-primary' && step2Done;
+
+  // Latch Step 3 once the player inspects any Main Database after Step 2 so Step 4 doesn't uncheck Step 3!
+  useEffect(() => {
+    if (!step2Done) {
+      setInspectedDbOnce(false);
+      return;
+    }
+    const selectedNode = snapshot.nodes.find((n) => n.id === selectedNodeId);
+    if (selectedNode?.kind === 'sqlite_primary') {
+      setInspectedDbOnce(true);
+    }
+  }, [selectedNodeId, step2Done, snapshot.nodes]);
+
+  const step3Done = inspectedDbOnce && step2Done;
   const step4Done = snapshot.nodes.some((n) => n.kind === 'cache');
   const doneCount = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
   const allDone = doneCount === 4;

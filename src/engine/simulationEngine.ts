@@ -25,6 +25,11 @@ import { sqliteEngine } from './sqliteEngine';
 import { soundEngine } from './soundEngine';
 import { saveDb } from './saveDb';
 import { CHALLENGE_LEVELS } from '../data/challenges';
+import { sanitizeBlueprint, MAX_BLUEPRINT_NODES } from '../utils/blueprintShare';
+
+function escapeSqlLiteral(val: string): string {
+  return val.replace(/'/g, "''");
+}
 
 const SAMPLE_USERS = ['ada_dev', 'linus_edge', 'grace_sql', 'alan_fn', 'margaret_io', 'ken_ops'];
 const SAMPLE_ITEMS = [
@@ -431,6 +436,7 @@ export class SimulationEngine {
   private activeScenario = 'sandbox';
   private nextWalFrameId = 1;
   private pendingBootPackets: Map<string, SimPacket[]> = new Map();
+  private serverlessActiveTimers: Map<string, number[]> = new Map();
   private serverActiveTimers: Map<string, number[]> = new Map();
   private sqliteWaitQueues: Map<string, SqliteWaitItem[]> = new Map();
   private activeTimers: Set<number> = new Set();
@@ -448,7 +454,7 @@ export class SimulationEngine {
     } catch {
       // ignore storage errors
     }
-    this.log('system', 'SIM ENGINE', 'info', 'v3 Ready! True return paths, per-node SQLite WASM, typed ports, Undo/Redo, SFX & Challenge Mode.');
+    this.log('system', 'SIM ENGINE', 'info', 'Simulator ready! Real return paths, live SQLite databases, typed ports, Undo/Redo, and Challenges.');
   }
 
   private freshStats() {
@@ -468,7 +474,12 @@ export class SimulationEngine {
       sqlWrites: 0,
       walFramesSynced: 0,
       dlqQuarantined: 0,
+      blobsStored: 0,
     };
+  }
+
+  private isChallengeWaveRunning(): boolean {
+    return Boolean(this.challengeState && this.challengeState.status === 'running');
   }
 
   subscribe(listener: (snap: SimulationSnapshot) => void): () => void {
@@ -499,13 +510,41 @@ export class SimulationEngine {
     this.redoStack = [];
   }
 
+  private resetTransientRuntimeMaps(): void {
+    this.packets = [];
+    this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
+    this.serverActiveTimers.clear();
+    this.sqliteWaitQueues.clear();
+    for (const n of this.nodes) {
+      if (n.kind === 'sqlite_primary' || n.kind === 'sqlite_replica') {
+        sqliteEngine.ensureDb(n.id);
+      }
+      if (n.serverless) {
+        n.serverless.activeRequests = 0;
+        if (n.serverless.state === 'cold_start' || n.serverless.state === 'busy') {
+          n.serverless.state = 'warm';
+          n.serverless.bootRemainingMs = 0;
+          n.serverless.execRemainingMs = 0;
+        }
+      }
+      if (n.server) {
+        n.server.activeRequests = 0;
+        n.server.cpuPct = 8;
+      }
+      if (n.sqlitePrimary) {
+        n.sqlitePrimary.waitingLockCount = 0;
+      }
+    }
+  }
+
   undo(): boolean {
     if (this.undoStack.length === 0) return false;
     this.redoStack.push(this.cloneGraph());
     const prev = this.undoStack.pop()!;
     this.nodes = prev.nodes;
     this.links = prev.links;
-    this.packets = [];
+    this.resetTransientRuntimeMaps();
     this.log('system', 'HISTORY', 'info', 'Undid last canvas edit (Ctrl+Z)');
     this.emit();
     return true;
@@ -517,7 +556,7 @@ export class SimulationEngine {
     const next = this.redoStack.pop()!;
     this.nodes = next.nodes;
     this.links = next.links;
-    this.packets = [];
+    this.resetTransientRuntimeMaps();
     this.log('system', 'HISTORY', 'info', 'Redid canvas edit (Ctrl+Y)');
     this.emit();
     return true;
@@ -550,21 +589,21 @@ export class SimulationEngine {
   }
 
   importBlueprint(bp: BlueprintData): void {
-    if (!bp || !Array.isArray(bp.nodes) || !Array.isArray(bp.links)) return;
+    const safe = sanitizeBlueprint(bp);
+    if (!safe) {
+      this.log('system', 'BLUEPRINT', 'error', 'Rejected invalid or malformed blueprint.');
+      this.emit();
+      return;
+    }
     this.clearPendingTimers();
     this.pushHistory();
-    this.mode = bp.mode ?? 'v2_builder';
-    this.activeScenario = bp.activeScenario ?? 'blank_builder';
-    this.nodes = JSON.parse(JSON.stringify(bp.nodes));
-    this.links = JSON.parse(JSON.stringify(bp.links));
-    this.packets = [];
+    this.mode = safe.mode;
+    this.activeScenario = safe.activeScenario;
+    this.nodes = safe.nodes;
+    this.links = safe.links;
     this.incidents = [];
     this.challengeState = null;
-    for (const n of this.nodes) {
-      if (n.kind === 'sqlite_primary' || n.kind === 'sqlite_replica') {
-        sqliteEngine.ensureDb(n.id);
-      }
-    }
+    this.resetTransientRuntimeMaps();
     this.log('system', 'BLUEPRINT', 'success', `Loaded saved blueprint (${this.nodes.length} parts, ${this.links.length} wires)!`);
     this.emit();
   }
@@ -692,6 +731,7 @@ export class SimulationEngine {
     this.packets = [];
     this.popups = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
     this.incidents = [];
@@ -702,7 +742,7 @@ export class SimulationEngine {
       this.activeScenario = 'blank_builder';
       this.nodes = [createNodeTemplate('client', 1, 130, 330, 'client-1')];
       this.links = [];
-      this.log('system', 'V2 BUILDER', 'info', 'Blank Canvas ready! Drag parts from the left Toolbox & connect OUT → IN ports.');
+      this.log('system', 'BUILDER', 'info', 'Blank Canvas ready! Drag parts from the left Toolbox & connect OUT → IN ports.');
     } else if (mode === 'v3_challenges') {
       this.selectChallenge(CHALLENGE_LEVELS[0].id);
       return;
@@ -711,7 +751,7 @@ export class SimulationEngine {
       this.nodes = v1.nodes;
       this.links = v1.links;
       this.activeScenario = 'sandbox';
-      this.log('system', 'V1 CLASSIC LAB', 'info', 'Loaded Classic v1 Full-Stack Lab (fully editable!).');
+      this.log('system', 'LAB', 'info', 'Loaded Full Backend Demo (fully editable!).');
     }
     this.emit();
   }
@@ -725,6 +765,7 @@ export class SimulationEngine {
     this.popups = [];
     this.incidents = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
     this.autoTrafficRps = 0;
@@ -748,6 +789,7 @@ export class SimulationEngine {
       elapsedMs: 0,
       durationMs: ch.durationMs,
       starsEarned: 0,
+      peakWaveCostUsd: 0,
       checks: preview.checks,
     };
 
@@ -760,10 +802,15 @@ export class SimulationEngine {
     const ch = CHALLENGE_LEVELS.find((c) => c.id === this.challengeState!.challengeId);
     if (!ch) return;
 
+    this.clearPendingTimers();
     this.stats = this.freshStats();
     this.incidents = [];
     this.latencySamples = [];
     this.packets = [];
+    this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
+    this.serverActiveTimers.clear();
+    this.sqliteWaitQueues.clear();
     this.challengePoisonInjected.clear();
     for (const n of this.nodes) {
       n.requestsHandled = 0;
@@ -774,10 +821,17 @@ export class SimulationEngine {
         n.sqliteReplica.readonlyCrashes = 0;
       }
       if (n.queue) n.queue.droppedCount = 0;
+      if (n.blob) n.blob.storedFiles = 0;
     }
 
-    const client = this.nodes.find((n) => n.kind === 'client');
-    if (client?.client) {
+    // Ensure at least one User Device exists for the wave
+    let client = this.nodes.find((n) => n.kind === 'client');
+    if (!client) {
+      client = createNodeTemplate('client', 1, 110, 330, 'client-1');
+      this.nodes.unshift(client);
+    }
+    client.enabled = true;
+    if (client.client) {
       client.client.unauthRate = ch.trafficConfig.unauthRate;
       client.client.blobRate = ch.trafficConfig.blobRate;
     }
@@ -785,12 +839,14 @@ export class SimulationEngine {
     this.readWriteRatio = ch.trafficConfig.readRatio;
     this.autoTrafficRps = ch.trafficConfig.rps;
     this.running = true;
+    const startCost = this.computeCloudCost().totalMonthlyUsd;
     this.challengeState = {
       challengeId: ch.id,
       status: 'running',
       elapsedMs: 0,
       durationMs: ch.durationMs,
       starsEarned: 0,
+      peakWaveCostUsd: startCost,
       checks: ch.evaluate(this.getSnapshot()).checks,
     };
     this.log('system', `CHALLENGE #${ch.level}`, 'warn', `SLA Wave STARTED (${ch.trafficConfig.rps} req/s for ${ch.durationMs / 1000}s)!`);
@@ -820,6 +876,7 @@ export class SimulationEngine {
     this.popups = [];
     this.incidents = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
     this.autoTrafficRps = 0;
@@ -828,6 +885,11 @@ export class SimulationEngine {
   }
 
   addNode(kind: NodeKind, x?: number, y?: number): SpriteNode {
+    if (this.nodes.length >= MAX_BLUEPRINT_NODES) {
+      this.log('system', 'BUILDER', 'warn', `Max part limit reached (${MAX_BLUEPRINT_NODES} parts) to keep simulation smooth.`);
+      this.emit();
+      return this.nodes[this.nodes.length - 1];
+    }
     this.pushHistory();
     const existingOfKind = this.nodes.filter((n) => n.kind === kind).length;
     const count = this.nodes.length;
@@ -847,11 +909,21 @@ export class SimulationEngine {
   removeNode(nodeId: string): void {
     const target = this.getNode(nodeId);
     if (!target) return;
+    if (
+      this.isChallengeWaveRunning() &&
+      target.kind === 'client' &&
+      this.nodes.filter((n) => n.kind === 'client').length <= 1
+    ) {
+      this.log('system', 'CHALLENGE', 'warn', 'Cannot delete the only User Device while a Challenge Wave is running.');
+      this.emit();
+      return;
+    }
     this.pushHistory();
     this.nodes = this.nodes.filter((n) => n.id !== nodeId);
     this.links = this.links.filter((l) => l.from !== nodeId && l.to !== nodeId);
     this.packets = this.packets.filter((p) => p.fromId !== nodeId && p.toId !== nodeId);
     this.pendingBootPackets.delete(nodeId);
+    this.serverlessActiveTimers.delete(nodeId);
     this.serverActiveTimers.delete(nodeId);
     this.sqliteWaitQueues.delete(nodeId);
     if (target.kind === 'sqlite_primary' || target.kind === 'sqlite_replica') {
@@ -927,11 +999,21 @@ export class SimulationEngine {
   }
 
   setAutoTrafficRps(rps: number): void {
+    if (this.isChallengeWaveRunning()) {
+      this.log('system', 'CHALLENGE', 'warn', 'Traffic rate is locked by the active Challenge Wave.');
+      this.emit();
+      return;
+    }
     this.autoTrafficRps = Math.max(0, Math.min(12, rps));
     this.emit();
   }
 
   setReadWriteRatio(ratio: number): void {
+    if (this.isChallengeWaveRunning()) {
+      this.log('system', 'CHALLENGE', 'warn', 'Read/Write split is locked by the active Challenge Wave.');
+      this.emit();
+      return;
+    }
     this.readWriteRatio = Math.max(0, Math.min(1, ratio));
     this.emit();
   }
@@ -984,7 +1066,10 @@ export class SimulationEngine {
       node.serverless.state = 'sleeping';
       node.serverless.bootRemainingMs = 0;
       node.serverless.idleRemainingMs = 0;
+      node.serverless.execRemainingMs = 0;
       node.serverless.activeRequests = 0;
+      this.serverlessActiveTimers.delete(nodeId);
+      this.pendingBootPackets.delete(nodeId);
     } else {
       node.serverless.state = 'warm';
       node.serverless.bootRemainingMs = 0;
@@ -1014,7 +1099,7 @@ export class SimulationEngine {
     pri.activityFlashMs = 450;
     sqliteEngine.execute(
       pri.id,
-      `INSERT INTO events (topic, source, payload) VALUES ('wal.checkpoint', '${pri.label}', '{"flushed":${uncheckpointed.length}}');`
+      `INSERT INTO events (topic, source, payload) VALUES ('wal.checkpoint', '${escapeSqlLiteral(pri.label)}', '{"flushed":${uncheckpointed.length}}');`
     );
     this.spawnPopup(pri, `CHKPT (${uncheckpointed.length})`, 'sql');
     this.log(pri.id, pri.label, 'sql', `PRAGMA wal_checkpoint(TRUNCATE) — merged ${uncheckpointed.length} WAL frame(s)`);
@@ -1113,6 +1198,11 @@ export class SimulationEngine {
   }
 
   triggerCronNow(cronId: string): void {
+    if (this.isChallengeWaveRunning()) {
+      this.log('system', 'CHALLENGE', 'warn', 'Manual timer triggers are paused during a Challenge Wave.');
+      this.emit();
+      return;
+    }
     const cron = this.getNode(cronId);
     if (cron?.cron) {
       this.fireFromCron(cron);
@@ -1136,7 +1226,7 @@ export class SimulationEngine {
       upper.startsWith('DROP');
 
     if (node?.kind === 'sqlite_primary' && isWrite && !res.error) {
-      this.recordPrimaryWalFrame(node, sql, 'manual');
+      this.recordPrimaryWalFrame(node, sql, 'manual', true);
     }
 
     this.log(
@@ -1160,7 +1250,13 @@ export class SimulationEngine {
     preferReplica?: boolean;
     poison?: boolean;
     unauthenticated?: boolean;
+    fromWave?: boolean;
   }): void {
+    if (this.isChallengeWaveRunning() && !options.fromWave) {
+      this.log('system', 'CHALLENGE', 'warn', 'Manual requests are disabled during a Challenge Wave — stop wave to test manually.');
+      this.emit();
+      return;
+    }
     const client =
       (options.fromNodeId ? this.getNode(options.fromNodeId) : undefined) ??
       this.nodes.find((n) => n.kind === 'client' && n.enabled) ??
@@ -1293,6 +1389,11 @@ export class SimulationEngine {
   }
 
   sendBurst(count = 8, mode: 'mixed' | 'writes' | 'reads' | 'async' = 'mixed'): void {
+    if (this.isChallengeWaveRunning()) {
+      this.log('system', 'CHALLENGE', 'warn', 'Manual Burst is disabled during an active Challenge Wave.');
+      this.emit();
+      return;
+    }
     for (let i = 0; i < count; i++) {
       this.schedule(() => {
         const type =
@@ -1326,6 +1427,7 @@ export class SimulationEngine {
     this.popups = [];
     this.incidents = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
     this.autoTrafficRps = 0;
@@ -1369,6 +1471,7 @@ export class SimulationEngine {
     this.popups = [];
     this.incidents = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
 
@@ -1419,6 +1522,7 @@ export class SimulationEngine {
     this.incidents = [];
     this.latencySamples = [];
     this.pendingBootPackets.clear();
+    this.serverlessActiveTimers.clear();
     this.serverActiveTimers.clear();
     this.sqliteWaitQueues.clear();
     this.simTimeMs = 0;
@@ -1450,7 +1554,7 @@ export class SimulationEngine {
   /* ==================== MAIN TICK LOOP ==================== */
 
   tick(realDeltaMs: number): void {
-    if (!this.running) return;
+    if (!this.running || !Number.isFinite(realDeltaMs) || realDeltaMs <= 0) return;
     const dt = Math.min(realDeltaMs, 80) * this.speed;
 
     // Fast-path idle skip: avoid unnecessary React re-renders when canvas is completely at rest!
@@ -1486,13 +1590,24 @@ export class SimulationEngine {
     if (this.challengeState && this.challengeState.status === 'running') {
       const ch = CHALLENGE_LEVELS.find((c) => c.id === this.challengeState!.challengeId);
       if (ch) {
+        // Anti-cheat: lock traffic config & record peak monthly bill across the whole wave
+        const activeClient = this.nodes.find((n) => n.kind === 'client');
+        if (activeClient?.client) {
+          activeClient.client.unauthRate = ch.trafficConfig.unauthRate;
+          activeClient.client.blobRate = ch.trafficConfig.blobRate;
+        }
+        this.autoTrafficRps = ch.trafficConfig.rps;
+        this.readWriteRatio = ch.trafficConfig.readRatio;
+        const liveCost = this.computeCloudCost().totalMonthlyUsd;
+        this.challengeState.peakWaveCostUsd = Math.max(this.challengeState.peakWaveCostUsd, liveCost);
+
         this.challengeState.elapsedMs += dt;
         const sec = Math.floor(this.challengeState.elapsedMs / 1000);
         if (ch.trafficConfig.injectPoisonAtSec) {
           for (const pSec of ch.trafficConfig.injectPoisonAtSec) {
             if (sec >= pSec && !this.challengePoisonInjected.has(pSec)) {
               this.challengePoisonInjected.add(pSec);
-              this.sendRequest({ type: 'async', poison: true });
+              this.sendRequest({ type: 'async', poison: true, fromWave: true });
             }
           }
         }
@@ -1530,15 +1645,16 @@ export class SimulationEngine {
         this.autoTrafficAccMs -= interval;
         const client = this.nodes.find((n) => n.kind === 'client' && n.enabled);
         const blobRoll = client?.client?.blobRate ?? 0;
+        const fromWave = this.isChallengeWaveRunning();
         const roll = Math.random();
         if (roll < blobRoll) {
-          this.sendRequest({ type: 'blob' });
+          this.sendRequest({ type: 'blob', fromWave });
         } else if (roll < this.readWriteRatio) {
-          this.sendRequest({ type: 'read' });
+          this.sendRequest({ type: 'read', fromWave });
         } else if (roll < this.readWriteRatio + (1 - this.readWriteRatio) * 0.72) {
-          this.sendRequest({ type: 'write' });
+          this.sendRequest({ type: 'write', fromWave });
         } else {
-          this.sendRequest({ type: 'async' });
+          this.sendRequest({ type: 'async', fromWave });
         }
       }
     }
@@ -1588,14 +1704,36 @@ export class SimulationEngine {
             this.spawnPopup(node, 'WARM!', 'ok');
             const queued = this.pendingBootPackets.get(node.id) ?? [];
             this.pendingBootPackets.delete(node.id);
-            for (const pkt of queued) this.executeOnServerless(node, pkt);
+            for (const pkt of queued) {
+              if (fn.activeRequests >= fn.maxConcurrency) {
+                fn.throttledCount++;
+                node.errorsCount++;
+                node.errorFlashMs = 450;
+                soundEngine.playBlocked();
+                this.spawnPopup(node, 'FN THROTTLED!', 'err');
+                this.recordIncident(
+                  'SERVERLESS_THROTTLED',
+                  'warn',
+                  node,
+                  'Cloud Worker Concurrency Limit Reached',
+                  `${node.label} hit its max concurrency (${fn.maxConcurrency}) after waking up and throttled excess requests.`,
+                  'Add a Traffic Splitter + more Cloud Workers, or raise max concurrency.'
+                );
+                this.replyBack(node.id, pkt, 429, '429 FN CAP', 'response_err');
+              } else {
+                this.executeOnServerless(node, pkt);
+              }
+            }
           }
         } else if (fn.state === 'busy') {
-          fn.execRemainingMs -= dt;
-          if (fn.execRemainingMs <= 0) {
-            fn.execRemainingMs = 0;
-            fn.activeRequests = Math.max(0, fn.activeRequests - 1);
-            fn.state = fn.activeRequests > 0 ? 'busy' : 'warm';
+          const timers = (this.serverlessActiveTimers.get(node.id) ?? [])
+            .map((t) => t - dt)
+            .filter((t) => t > 0);
+          this.serverlessActiveTimers.set(node.id, timers);
+          fn.activeRequests = timers.length;
+          fn.execRemainingMs = timers.length > 0 ? Math.max(...timers) : 0;
+          if (fn.activeRequests === 0) {
+            fn.state = 'warm';
             fn.idleRemainingMs = fn.idleTimeoutMs;
           }
         } else if (fn.state === 'warm') {
@@ -1715,7 +1853,7 @@ export class SimulationEngine {
     const sql =
       jobType === 'read'
         ? 'SELECT COUNT(*) FROM events;'
-        : `INSERT INTO events (topic, source, payload) VALUES ('cron.tick', '${cron.label}', '{"run":${cron.cron.runsCount}}');`;
+        : `INSERT INTO events (topic, source, payload) VALUES ('cron.tick', '${escapeSqlLiteral(cron.label)}', '{"run":${cron.cron.runsCount}}');`;
 
     const chosen = this.pickBestOutgoingLink(cron, out, kind);
     this.spawnPacket({
@@ -1782,13 +1920,21 @@ export class SimulationEngine {
           dest.breaker.recentFailures++;
           dest.errorsCount++;
           dest.errorFlashMs = 450;
-          if (dest.breaker.recentFailures >= dest.breaker.failureThreshold && dest.breaker.state !== 'open') {
+          const probeFailed = dest.breaker.state === 'half_open';
+          if ((probeFailed || dest.breaker.recentFailures >= dest.breaker.failureThreshold) && dest.breaker.state !== 'open') {
             dest.breaker.state = 'open';
             dest.breaker.cooldownRemainingMs = dest.breaker.cooldownMs;
             dest.breaker.trippedCount++;
             soundEngine.playCrash();
-            this.spawnPopup(dest, 'TRIPPED OPEN!', 'err');
-            this.log(dest.id, dest.label, 'error', `Circuit Breaker TRIPPED OPEN after ${dest.breaker.recentFailures} downstream 5xx errors!`);
+            this.spawnPopup(dest, probeFailed ? 'PROBE FAILED!' : 'TRIPPED OPEN!', 'err');
+            this.log(
+              dest.id,
+              dest.label,
+              'error',
+              probeFailed
+                ? `Safety Switch HALF-OPEN probe failed — immediately re-opened for ${(dest.breaker.cooldownMs / 1000).toFixed(0)}s!`
+                : `Safety Switch TRIPPED OPEN after ${dest.breaker.recentFailures} downstream 5xx errors!`
+            );
           }
         } else if (pkt.kind === 'response_ok') {
           if (dest.breaker.state === 'half_open') {
@@ -2018,7 +2164,14 @@ export class SimulationEngine {
     }
 
     if (router.router.mode === 'broadcast') {
-      for (const link of out) this.forwardPacket(router.id, link.to, pkt, pkt.kind, pkt.label);
+      const branches = out.slice(0, 6);
+      branches.forEach((link, idx) => {
+        const branchPkt: SimPacket =
+          idx === 0
+            ? pkt
+            : { ...pkt, payload: { ...pkt.payload, isBroadcastClone: true } };
+        this.forwardPacket(router.id, link.to, branchPkt, pkt.kind, pkt.label);
+      });
       return;
     }
 
@@ -2166,9 +2319,12 @@ export class SimulationEngine {
 
   private executeOnServerless(node: SpriteNode, pkt: SimPacket): void {
     const fn = node.serverless!;
+    const timers = this.serverlessActiveTimers.get(node.id) ?? [];
+    timers.push(210);
+    this.serverlessActiveTimers.set(node.id, timers);
     fn.state = 'busy';
-    fn.activeRequests++;
-    fn.execRemainingMs = 210;
+    fn.activeRequests = timers.length;
+    fn.execRemainingMs = Math.max(...timers);
     fn.idleRemainingMs = fn.idleTimeoutMs;
     node.requestsHandled++;
     node.usageUnits++;
@@ -2451,18 +2607,18 @@ export class SimulationEngine {
     }
 
     const isWrite = pkt.kind === 'sql_write' || pkt.kind === 'http_write' || pkt.kind === 'http_async';
-    if (isWrite && pkt.payload.hasValidJwt === false && !pkt.payload.authVerified) {
+    if (pkt.payload.hasValidJwt === false && !pkt.payload.authVerified) {
       pri.errorFlashMs = 650;
-      pri.crashText = 'UNAUTH WRITE!';
+      pri.crashText = isWrite ? 'UNAUTH WRITE!' : 'UNAUTH READ!';
       this.stats.securityBreaches++;
       soundEngine.playCrash();
       this.recordIncident(
         'UNAUTHORIZED_ACCESS',
         'crash',
         pri,
-        'Security Breach: Unauthenticated Database Write!',
-        `An unauthenticated request wrote into ${pri.label} because no Auth / JWT Verifier blocked it!`,
-        'Insert an Auth / JWT Verifier upstream to reject missing tokens with 401.'
+        isWrite ? 'Security Breach: Unauthenticated Database Save!' : 'Security Breach: Unauthenticated Database Read!',
+        `An intruder without a valid login accessed ${pri.label} because no Login Check blocked them!`,
+        'Insert a Login Check upstream to reject missing logins with 401.'
       );
     }
 
@@ -2556,7 +2712,7 @@ export class SimulationEngine {
     }
   }
 
-  private recordPrimaryWalFrame(pri: SpriteNode, sql: string, table: string): void {
+  private recordPrimaryWalFrame(pri: SpriteNode, sql: string, table: string, isManual = false): void {
     if (!pri.sqlitePrimary) return;
 
     const frame: WalFrame = {
@@ -2566,6 +2722,7 @@ export class SimulationEngine {
       createdAt: this.simTimeMs,
       checkpointed: pri.sqlitePrimary.journalMode === 'DELETE',
       replicated: false,
+      isManual,
     };
 
     pri.sqlitePrimary.walFrames.unshift(frame);
@@ -2615,13 +2772,46 @@ export class SimulationEngine {
       sqliteEngine.execute(rep.id, frame.sql);
       state.syncedFrameId = Math.max(state.syncedFrameId, frame.frameId);
       state.lastSyncAt = this.simTimeMs;
-      this.stats.walFramesSynced++;
-      this.spawnPopup(rep, `WAL #${frame.frameId}`, 'sql');
+      if (!frame.isManual || !this.isChallengeWaveRunning()) {
+        this.stats.walFramesSynced++;
+      }
+      this.spawnPopup(rep, `SYNC #${frame.frameId}`, 'sql');
 
       const pri = this.getNode(pkt.fromId);
       const match = pri?.sqlitePrimary?.walFrames.find((f) => f.frameId === frame.frameId);
       if (match) match.replicated = true;
       return;
+    }
+
+    const fromNode = this.getNode(pkt.fromId);
+    if (fromNode?.kind === 'client' && !pkt.payload.passedCompute) {
+      rep.errorFlashMs = 700;
+      rep.crashText = 'RAW DB EXPOSED!';
+      this.stats.securityBreaches++;
+      soundEngine.playCrash();
+      this.recordIncident(
+        'DIRECT_DB_EXPOSURE',
+        'crash',
+        rep,
+        'Security Breach: User Wired Directly to Read-Only Copy!',
+        `${fromNode.label} hit ${rep.label} directly with no Worker/Gate/Login layer!`,
+        'Place a Cloud Worker (or Always-On PC) + Login Check between User Device and Read-Only Copy.'
+      );
+    }
+
+    if (pkt.payload.hasValidJwt === false && !pkt.payload.authVerified) {
+      rep.errorFlashMs = 650;
+      rep.crashText = 'UNAUTH READ!';
+      this.stats.securityBreaches++;
+      soundEngine.playCrash();
+      this.recordIncident(
+        'UNAUTHORIZED_ACCESS',
+        'crash',
+        rep,
+        'Security Breach: Unauthenticated Read-Only Copy Access!',
+        `An intruder without a valid login read data from ${rep.label} because no Login Check blocked them!`,
+        'Insert a Login Check upstream to stop unverified requests with 401.'
+      );
     }
 
     if (pkt.kind === 'sql_write' || pkt.kind === 'http_write' || pkt.kind === 'http_async') {
@@ -2693,6 +2883,7 @@ export class SimulationEngine {
     blob.requestsHandled++;
     blob.usageUnits++;
     blob.blob.storedFiles++;
+    this.stats.blobsStored++;
     blob.blob.totalMb = Number((blob.blob.totalMb + (pkt.payload.fileSizeMb ?? 2.5)).toFixed(1));
     soundEngine.playSqlWrite();
     this.spawnPopup(blob, '201 STORED', 'ok');
@@ -2710,7 +2901,7 @@ export class SimulationEngine {
       client.errorsCount++;
       client.errorFlashMs = 280;
       if (pkt.kind === 'response_err') this.stats.errors++;
-    } else {
+    } else if (!pkt.payload.isBroadcastClone) {
       this.stats.okResponses++;
     }
   }

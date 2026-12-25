@@ -1,7 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { saveDb, type SaveSlotRow } from '../engine/saveDb';
 import type { BlueprintData } from '../types/simulation';
-import { buildShareUrl } from '../utils/blueprintShare';
+import { buildShareUrl, sanitizeBlueprint } from '../utils/blueprintShare';
+
+function formatModeLabel(mode: string): string {
+  if (mode === 'v1_scenarios') return 'Lab';
+  if (mode === 'v2_builder') return 'Builder';
+  if (mode === 'v3_challenges') return 'Challenges';
+  return mode;
+}
 import {
   Database,
   Save,
@@ -98,14 +105,20 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > 512 * 1024) {
+      setStatusMsg('JSON blueprint is too large (max 512KB).');
+      return;
+    }
     try {
-      const parsed = JSON.parse(await file.text()) as BlueprintData;
-      if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.links)) {
-        setStatusMsg('Invalid blueprint JSON file.');
+      const parsed = JSON.parse(await file.text());
+      const safe = sanitizeBlueprint(parsed);
+      if (!safe) {
+        setStatusMsg('Invalid or malformed blueprint JSON file.');
         return;
       }
-      onImportBlueprintJson(parsed);
+      onImportBlueprintJson(safe);
       onClose();
     } catch {
       setStatusMsg('Could not parse JSON blueprint.');
@@ -128,6 +141,7 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
 
   const handleImportSqlite = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const buf = new Uint8Array(await file.arrayBuffer());
     const res = await saveDb.importBinary(buf);
@@ -220,6 +234,7 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
                     value={slotName}
                     onChange={(e) => setSlotName(e.target.value)}
                     placeholder="Save slot name..."
+                    maxLength={48}
                     className="pixel-input flex-1"
                   />
                   <button type="submit" disabled={saving} className="pixel-btn pixel-btn-sm pixel-btn-emerald">
@@ -250,7 +265,7 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
                           #{slot.id} · {slot.slotName}
                         </div>
                         <div className="text-[10.5px] opacity-75">
-                          {slot.mode} · {slot.nodeCount} parts · {slot.linkCount} wires · ${slot.totalCost.toFixed(2)}/mo ·{' '}
+                          {formatModeLabel(slot.mode)} · {slot.nodeCount} parts · {slot.linkCount} wires · ${slot.totalCost.toFixed(2)}/mo ·{' '}
                           {new Date(slot.updatedAt).toLocaleString()}
                         </div>
                       </div>
